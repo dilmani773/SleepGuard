@@ -1,0 +1,40 @@
+"""Run the model on one device CSV, the same way the backend will.
+
+    python scripts/analyze_device.py ../data/bench/night1.csv --model ../data/models/m1_final
+    python scripts/analyze_device.py ../data/bench/night1.csv --model ../data/models/m1_robust --sensor wrist
+
+A bench test (minutes, not hours) always gives severity "insufficient_data": a result needs
+at least 4 valid hours. That is expected; it still shows the whole chain works.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sleepguard_ml import analyze, load_model  # noqa: E402
+from sleepguard_ml.converters.device import from_device_csv  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("csv")
+    ap.add_argument("--model", default="../data/models/m1_final", help="model folder (with meta.json)")
+    ap.add_argument("--sensor", default="finger", choices=["finger", "wrist"])
+    ap.add_argument("--json", help="also save the result here")
+    args = ap.parse_args()
+
+    rec = from_device_csv(args.csv, sensor=args.sensor)
+    model = load_model(args.model)
+    res = analyze(rec, model)
+    text = res.model_dump_json(indent=2, exclude={"events"})
+    print(text)
+    print(f"\n{len(res.events)} detected events, {rec.n_seconds} s recorded")
+    if args.json:
+        Path(args.json).write_text(res.model_dump_json(indent=2), encoding="utf-8")
+        print(f"Saved {args.json}")
+
+
+if __name__ == "__main__":
+    main()

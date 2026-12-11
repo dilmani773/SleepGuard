@@ -79,3 +79,23 @@ Use synthetic data only to test code. Real numbers come from UCD, SHHS and MESA.
 - Week 2: UCD converted, M0 results on UCD
 - Week 3: M1 features + XGBoost
 - Week 4: M2 CNN-BiLSTM, ONNX export, `load_model("*.onnx")`
+
+## Device data (prototype, Dec 2026)
+
+The prototype firmware sends one line per second over BLE (`W:72,97 F:74,98`, HR first).
+These scripts turn it into the agreed CSV and run the model on it.
+
+```powershell
+pip install bleak                       # once, for the logger only
+cd ml
+# 1. record (device on, not connected to a phone); Ctrl+C or --minutes to stop
+python scripts/ble_logger.py --out ../data/bench/rest_test.csv --minutes 10
+# 2. noise and agreement with the reference oximeter (rest_ref.csv: second,spo2_ref,hr_ref)
+python scripts/bench_noise.py ../data/bench/rest_test.csv --ref ../data/bench/rest_ref.csv --plot
+# 3. full chain, the same call the backend will make (a bench test gives "insufficient_data": needs 4 h)
+python scripts/analyze_device.py ../data/bench/rest_test.csv --model ../data/models/m1_final
+```
+
+In Python (backend): `from sleepguard_ml.converters.device import from_device_csv`, then
+`analyze(from_device_csv(path), load_model(folder))`. Bench and device data are team members'
+own recordings, not NSRR data, but keep them in `data/` (git-ignored) anyway.
