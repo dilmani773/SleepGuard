@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sleepguard_ml import analyze, load_model  # noqa: E402
-from sleepguard_ml.converters.device import from_device_csv  # noqa: E402
+from sleepguard_ml.converters.device import from_device_csv, load_calibration  # noqa: E402
 
 
 def main():
@@ -22,10 +22,12 @@ def main():
     ap.add_argument("csv")
     ap.add_argument("--model", default="../data/models/m1_final", help="model folder (with meta.json)")
     ap.add_argument("--sensor", default="finger", choices=["finger", "wrist"])
+    ap.add_argument("--calib", help="SpO2 calibration JSON from calibrate_spo2.py (firmware 0.2.0 files)")
     ap.add_argument("--json", help="also save the result here")
     args = ap.parse_args()
 
-    rec = from_device_csv(args.csv, sensor=args.sensor)
+    calib = load_calibration(args.calib) if args.calib else None
+    rec = from_device_csv(args.csv, sensor=args.sensor, spo2_calib=calib)
     model = load_model(args.model)
     res = analyze(rec, model)
     text = res.model_dump_json(indent=2, exclude={"events"})

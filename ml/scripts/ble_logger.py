@@ -73,14 +73,20 @@ async def run(args):
                 if sec is not None and time.monotonic() - stats["last_print"] >= 10:
                     stats["last_print"] = time.monotonic()
                     f, w = parsed.get("finger"), parsed.get("wrist")
-                    print(f"  {sec:>5} s | finger SpO2 {f[0] if f else '-'} HR {f[1] if f else '-'}"
-                          f" | wrist SpO2 {w[0] if w else '-'} HR {w[1] if w else '-'}"
+                    print(f"  {sec:>5} s | finger SpO2 {f[0] if f else '-'} HR {f[1] if f else '-'} R {f[3] if f else '-'}"
+                          f" | wrist SpO2 {w[0] if w else '-'} HR {w[1] if w else '-'} R {w[3] if w else '-'}"
                           f" | valid s: finger {writer.valid['finger']}, wrist {writer.valid['wrist']}")
 
         try:
             while end is None or time.monotonic() < end:
                 print(f"Looking for '{args.name}' ...")
-                dev = await find_device(args.name, args.address)
+                try:
+                    dev = await find_device(args.name, args.address)
+                except Exception as e:
+                    if "not powered on" in str(e) or "NotAvailable" in type(e).__name__:
+                        print("Bluetooth is off on this laptop. Turn it on (Settings > Bluetooth & devices) and run again.")
+                        break
+                    raise
                 if dev is None:
                     print("  not found. Is it on and not connected to a phone? Trying again.")
                     await asyncio.sleep(2)
@@ -90,8 +96,13 @@ async def run(args):
                         print(f"Connected to {dev.name} ({dev.address}). Recording to {out}")
                         buf.clear()
                         await client.start_notify(NUS_TX, on_data)
+                        connected_at, warned = time.monotonic(), False
                         while client.is_connected and (end is None or time.monotonic() < end):
                             await asyncio.sleep(0.5)
+                            if not warned and stats["lines"] == 0 and time.monotonic() - connected_at > 15:
+                                warned = True
+                                print("  Connected, but no data for 15 s. Switch the device off and on, "
+                                      "then run again (firmware 0.2.1 fixes this).")
                         if not client.is_connected:
                             print("  disconnected, reconnecting ...")
                 except Exception as e:  # BLE errors on Windows come in many types
@@ -102,10 +113,17 @@ async def run(args):
 
         w = st["writer"]
         if w is None:
-            print("\nNo data lines were received, so the CSV is empty.")
+            print("\nNo data lines were received, so no CSV was kept.")
         else:
             print(f"\nSaved {out}: {w.last + 1} s, {stats['lines']} lines received, "
                   f"valid SpO2 seconds: finger {w.valid['finger']}, wrist {w.valid['wrist']}")
+
+
+def _drop_empty(out: Path):
+    """Remove the files of a run that got no data, so the next run can use the same name."""
+    for p in (out, out.with_suffix(out.suffix + ".raw.txt")):
+        if p.exists() and p.stat().st_size == 0:
+            p.unlink()
 
 
 def main():
@@ -120,6 +138,8 @@ def main():
         asyncio.run(run(args))
     except KeyboardInterrupt:
         print("\nStopped.")
+    finally:
+        _drop_empty(Path(args.out))
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sleepguard_ml.converters.device import read_device_csv  # noqa: E402
+from sleepguard_ml.converters.device import load_calibration, read_device_csv, spo2_from_r  # noqa: E402
 
 
 def noise_stats(x: np.ndarray) -> dict:
@@ -70,12 +70,25 @@ def main():
     ap.add_argument("--ref", help="reference oximeter readings CSV (second,spo2_ref,hr_ref)")
     ap.add_argument("--ref-offset", type=int, default=0, help="add this many seconds to the reference times")
     ap.add_argument("--plot", action="store_true", help="save <csv>.png with device and reference")
+    ap.add_argument("--calib", help="SpO2 calibration JSON (firmware 0.2.0): use SpO2 from R, as the model will")
+    ap.add_argument("--sensor", choices=["finger", "wrist"], help="only this sensor (needed with --calib)")
     args = ap.parse_args()
 
     _, df = read_device_csv(args.csv)
+    calib = load_calibration(args.calib) if args.calib else None
+    if calib and not args.sensor:
+        raise SystemExit("--calib is fitted for one sensor module; add --sensor finger or --sensor wrist")
+    if calib:
+        col = f"r_{args.sensor}"
+        if col not in df or df[col].isna().all():
+            raise SystemExit("no R values in this file (record with firmware 0.2.0)")
+        df[f"spo2_{args.sensor}"] = spo2_from_r(df, args.sensor, calib)
+        df[f"q_{args.sensor}"] = df[f"spo2_{args.sensor}"].notna().astype(int)
+        print(f"SpO2 for {args.sensor} calibrated from R: {calib['a']:.2f} + {calib['b']:.2f} * R"
+              f" (R median over {calib['r_smooth']} s, motion filter: {calib['motion_jump'] or 'off'})")
     ref = pd.read_csv(args.ref).set_index("second") if args.ref else None
     print(f"{Path(args.csv).name}: {len(df)} s")
-    for sensor in ("finger", "wrist"):
+    for sensor in ([args.sensor] if args.sensor else ["finger", "wrist"]):
         if f"spo2_{sensor}" not in df:
             continue
         spo2 = df[f"spo2_{sensor}"].where(df[f"q_{sensor}"] == 1).astype(float)

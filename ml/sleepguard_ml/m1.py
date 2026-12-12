@@ -78,6 +78,7 @@ class M1Model:
     version: str = "sg-m1-0.2.0"
     calib: tuple = (1.0, 0.0)  # AHI = a * raw + b, fitted on out-of-fold night predictions
     prefilter: int = 0  # seconds of rolling median applied to SpO2 before features (0 = none)
+    refer_cutoff: float = 12.0  # predicted AHI at which to refer; each model gets its own, chosen by CV
 
     def save(self, folder) -> None:
         f = Path(folder)
@@ -87,7 +88,8 @@ class M1Model:
         (f / "meta.json").write_text(json.dumps({
             "window_cols": self.window_cols, "night_cols": self.night_cols,
             "threshold": self.threshold, "version": self.version,
-            "calib": list(self.calib), "prefilter": self.prefilter}, indent=2))
+            "calib": list(self.calib), "prefilter": self.prefilter,
+            "refer_cutoff": self.refer_cutoff}, indent=2))
 
     @classmethod
     def load(cls, folder) -> "M1Model":
@@ -98,12 +100,13 @@ class M1Model:
         wm.load_model(str(f / "window.json"))
         nm.load_model(str(f / "night.json"))
         return cls(wm, nm, meta["window_cols"], meta["night_cols"], meta["threshold"], meta["version"],
-                   tuple(meta.get("calib", (1.0, 0.0))), int(meta.get("prefilter", 0)))
+                   tuple(meta.get("calib", (1.0, 0.0))), int(meta.get("prefilter", 0)),
+                   float(meta.get("refer_cutoff", 12.0)))
 
 
 def train_m1(recs: Sequence[Recording], n_folds: int = 5, seed: int = 0, verbose: bool = True,
              drop_night_cols: Sequence[str] = (), augment: int = 0, prefilter: int = 0,
-             drop_window_cols: Sequence[str] = ()) -> M1Model:
+             drop_window_cols: Sequence[str] = (), augment_kind="cheap") -> M1Model:
     """Window model on all train windows; night model on out-of-fold window probabilities
     (so stage 2 never sees probabilities from a model that trained on the same night).
 
@@ -111,17 +114,20 @@ def train_m1(recs: Sequence[Recording], n_folds: int = 5, seed: int = 0, verbose
     Copies of a night always sit in the same fold as the original, so nothing leaks."""
     from xgboost import XGBClassifier, XGBRegressor
 
-    from .augment import perturb, random_cheap_sensor
+    from .augment import perturb, random_cheap_sensor, random_device
+    # augment_kind: "cheap", "device", or a function (s, h, rng) -> (s, h), e.g. random_empirical(profile)
+    noise_fn = augment_kind if callable(augment_kind) else {"cheap": random_cheap_sensor, "device": random_device}[augment_kind]
 
     n0 = len(recs)
     group = list(range(n0))
     if augment:
-        extra = [perturb(r, random_cheap_sensor, seed * 100003 + 1000 * j + i)
+        extra = [perturb(r, noise_fn, seed * 100003 + 1000 * j + i)
                  for j in range(augment) for i, r in enumerate(recs)]
         recs = list(recs) + extra
         group += [i for _ in range(augment) for i in range(n0)]
         if verbose:
-            print(f"  augmented: {n0} nights + {len(extra)} cheap-sensor copies")
+            kind = "empirical-device" if callable(augment_kind) else augment_kind
+            print(f"  augmented: {n0} nights + {len(extra)} {kind} copies")
     group = np.array(group)
 
     tabs = [recording_tables(r, prefilter) for r in recs]
@@ -165,7 +171,13 @@ def train_m1(recs: Sequence[Recording], n_folds: int = 5, seed: int = 0, verbose
 
     nm = XGBRegressor(**NIGHT_PARAMS, random_state=seed)
     nm.fit(night[ncols], np.log1p(ahi))  # log scale: AHI is very skewed
-    return M1Model(wm, nm, cols, ncols, thr, version="sg-m1-0.3.0" if (augment or prefilter) else "sg-m1-0.2.0",
+    version = "sg-m1-0.2.0"
+    if augment or prefilter:
+        version = ("sg-m1-0.5.0" if callable(augment_kind) else
+                   "sg-m1-0.4.0" if augment_kind == "device" else "sg-m1-0.3.0")
+    if not any(c.startswith("hr_") for c in cols + ncols):
+        version += "-nohr"
+    return M1Model(wm, nm, cols, ncols, thr, version=version,
                    calib=(float(a_), float(b_)), prefilter=prefilter)
 
 
@@ -186,7 +198,7 @@ def analyze_m1(rec: Recording, model: M1Model, calibrated: bool = True) -> Analy
     return AnalysisResult(
         recording_id=rec.recording_id, model_version=model.version,
         valid_hours=round(vh, 2), ahi_est=None if ahi is None else round(ahi, 1),
-        severity=sev, action=action_from_severity(sev, ahi),
+        severity=sev, action=action_from_severity(sev, ahi, model.refer_cutoff),
         odi3=round(float(row["odi3"].iloc[0]), 1) if "odi3" in row else None,
         events=[DetectedEvent(start=s, end=e, prob=round(p, 3)) for s, e, p in ev],
         quality=Quality(valid_fraction=round(float(np.isfinite(spo2).mean()) if spo2.size else 0.0, 3),

@@ -96,6 +96,32 @@ python scripts/bench_noise.py ../data/bench/rest_test.csv --ref ../data/bench/re
 python scripts/analyze_device.py ../data/bench/rest_test.csv --model ../data/models/m1_final
 ```
 
+SpO2 calibration (firmware 0.2.0). The Maxim table SpO2 hides 3-4 % drops, so SpO2 is computed
+from the red/IR ratio R with a line fitted against the reference oximeter on breath-hold recordings:
+
+```powershell
+python scripts/calibrate_spo2.py ../data/bench/bh1.csv:../data/bench/bh1_ref.csv ../data/bench/bh2.csv:../data/bench/bh2_ref.csv --plot
+python scripts/analyze_device.py night.csv --model ../data/models/m1_final --calib ../data/bench/spo2_calib.json
+```
+
+`--compare` picks R smoothing and the motion filter (pulse jump) by leave-one-recording-out error;
+the choice is stored in the calibration JSON. Rest test noise of calibrated SpO2:
+`python scripts/bench_noise.py rest10.csv --calib spo2_calib.json --sensor wrist --plot`.
+
+Model for the device: M1-robust (rest-test SpO2 noise 0.64 % > 0.5 rule). Its referral cutoff is
+chosen by CV under device-like noise and stored in the model's meta.json:
+`python scripts/cv_cutoff_robust.py --write ../data/models/m1_robust`
+
+Update 12 Dec: with device-like noise (pulse SD 8.6 bpm from the Maxim algorithm) M1-robust
+under-predicts and no cutoff reaches sensitivity 0.95. `scripts/cv_device.py` compares M1-robust
+with models trained on device-like copies and/or without pulse features, picks one by a fixed rule,
+and `--train-final ../data/models/m1_device` trains it on all 428 nights with its cutoff.
+
+Round 2 (12 Dec): the final test showed M1-device fails on smoothed noise, and the prototype's
+noise IS smooth second to second (rest test: SD 0.46, second-to-second 0.19; plain random noise
+of that size jumps 0.58). `device_noise_profile.py` saves the prototype's own recorded noise,
+and `cv_device.py --profile` tests and trains with it.
+
 In Python (backend): `from sleepguard_ml.converters.device import from_device_csv`, then
 `analyze(from_device_csv(path), load_model(folder))`. Bench and device data are team members'
 own recordings, not NSRR data, but keep them in `data/` (git-ignored) anyway.
