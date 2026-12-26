@@ -5,7 +5,7 @@ import { Toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
 import type { Patient, RiskLevel } from '../types';
 
-type SortKey = 'name' | 'age' | 'score';
+type SortKey = 'name' | 'age' | 'ahi';
 
 const PAGE_SIZE = 8;
 
@@ -150,7 +150,7 @@ export function PatientsPage() {
 
         <label className="lg:col-span-2 flex flex-col gap-1">
           <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            SGR severity
+            Predicted severity
           </span>
           <select
             value={riskFilter}
@@ -165,6 +165,7 @@ export function PatientsPage() {
             <option value="Mild">Mild</option>
             <option value="Moderate">Moderate</option>
             <option value="Severe">Severe</option>
+            <option value="Insufficient data">Insufficient data</option>
           </select>
         </label>
 
@@ -273,17 +274,17 @@ export function PatientsPage() {
                   <th scope="col" className="px-4 py-3 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     <button
                       type="button"
-                      onClick={() => toggleSort('score')}
+                      onClick={() => toggleSort('ahi')}
                       className="inline-flex items-center gap-1 hover:text-light-primary dark:hover:text-dark-primary"
                     >
-                      <span>Sleep score</span>
+                      <span>Predicted AHI</span>
                       <span className="material-symbols-outlined text-body-md" aria-hidden="true">
                         unfold_more
                       </span>
                     </button>
                   </th>
                   <th scope="col" className="px-4 py-3 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    SGR severity
+                    Predicted severity
                   </th>
                   <th scope="col" className="px-4 py-3 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Last night
@@ -313,7 +314,7 @@ export function PatientsPage() {
                     <td className="px-4 py-3.5 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       {p.id}
                     </td>
-                    <td className="px-4 py-3.5 font-mono text-mono-md tabular-nums">{p.score}</td>
+                    <td className="px-4 py-3.5 font-mono text-mono-md tabular-nums">{p.risk === 'Insufficient data' ? '-' : p.ahi.toFixed(1)}</td>
                     <td className="px-4 py-3.5">
                       <RiskBadge risk={p.risk} />
                     </td>
@@ -354,7 +355,7 @@ export function PatientsPage() {
                     {p.id} • Age {p.age}
                   </span>
                   <span className="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface">
-                    Score {p.score}
+                    AHI {p.risk === 'Insufficient data' ? '-' : p.ahi.toFixed(1)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between pt-1 border-t border-light-outline-variant/40 dark:border-dark-outline-variant">
@@ -459,7 +460,7 @@ export function PatientsPage() {
                 </label>
 
                 <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-md">Baseline SGR severity</span>
+                  <span className="font-label text-label-md">Initial severity (demo)</span>
                   <select
                     value={newRisk}
                     onChange={(e) => setNewRisk(e.target.value as RiskLevel)}
@@ -479,7 +480,7 @@ export function PatientsPage() {
                   type="text"
                   value={newSensor}
                   onChange={(e) => setNewSensor(e.target.value)}
-                  placeholder="SG-RING-8842"
+                  placeholder="SG-FT-8842"
                   className="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3.5 py-2 font-mono text-mono-md focus:border-light-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-secondary"
                 />
                 {errors.sensor && (

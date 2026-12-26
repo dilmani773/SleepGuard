@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { RiskBadge } from '../components/Badges';
+import { ActionBadge, RiskBadge } from '../components/Badges';
 import { Toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
-import { RECORDING_DATES, RESPIRATORY_EVENTS } from '../mock/mockData';
-import type { SgrRecording } from '../types';
+import { DEMO_EVENTS, MODEL_REFER_CUTOFF, RECORDING_DATES } from '../mock/mockData';
+import type { AnalysisResult, DetectedEvent, RiskLevel, ScreeningAction, SgrRecording } from '../types';
 
 function downsampleToPath(
   values: (number | null)[],
@@ -36,37 +36,64 @@ function downsampleToPath(
   return points.join(' ');
 }
 
+const SEVERITY_TO_RISK: Record<AnalysisResult['severity'], RiskLevel> = {
+  normal: 'Normal',
+  mild: 'Mild',
+  moderate: 'Moderate',
+  severe: 'Severe',
+  insufficient_data: 'Insufficient data',
+};
+
+// "HH:MM" -> seconds after midnight
+function clockToSec(hhmm: string): number {
+  const [h, m, s] = hhmm.split(':').map(Number);
+  return (h || 0) * 3600 + (m || 0) * 60 + (s || 0);
+}
+
+function secToClock(sec: number, withSeconds = false): string {
+  const t = ((Math.round(sec) % 86400) + 86400) % 86400;
+  const h = String(Math.floor(t / 3600)).padStart(2, '0');
+  const m = String(Math.floor((t % 3600) / 60)).padStart(2, '0');
+  const s = String(t % 60).padStart(2, '0');
+  return withSeconds ? `${h}:${m}:${s}` : `${h}:${m}`;
+}
+
+interface TimelineEvent extends DetectedEvent {
+  offsetSec: number; // seconds from recording start
+}
+
 export function NightAnalysisPage() {
   const { patients, updatePatient, addReport, settings } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const sgrInputRef = useRef<HTMLInputElement>(null);
+  const resultInputRef = useRef<HTMLInputElement>(null);
 
   const initialId = searchParams.get('id') || patients[0].id;
   const [selectedPatientId, setSelectedPatientId] = useState(
     patients.some((p) => p.id === initialId) ? initialId : patients[0].id,
   );
   const [selectedDate, setSelectedDate] = useState(searchParams.get('date') || RECORDING_DATES[0].value);
-  const [eventFilter, setEventFilter] = useState('All');
+  const [eventFilter, setEventFilter] = useState<'all' | 'high'>('all');
   const [toast, setToast] = useState<string | null>(null);
   const [noteSaved, setNoteSaved] = useState(false);
 
   const patient = patients.find((p) => p.id === selectedPatientId) || patients[0];
   const [notes, setNotes] = useState(patient.notes);
 
-  // Optional local SGR v1 JSON recording preview (client-side only)
+  // Local files (read in the browser only, nothing is uploaded)
   const [sgrData, setSgrData] = useState<SgrRecording | null>(null);
-  const [sgrError, setSgrError] = useState<string | null>(null);
+  const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
 
   useEffect(() => {
     setNotes(patient.notes);
     setNoteSaved(false);
   }, [patient.id, patient.notes]);
 
-  const filteredEvents = RESPIRATORY_EVENTS.filter((ev) => eventFilter === 'All' || ev.type === eventFilter);
-
   const handlePatientChange = (id: string) => {
     setSelectedPatientId(id);
     setSgrData(null);
+    setResult(null);
     setSearchParams({ id, date: selectedDate });
   };
 
@@ -81,37 +108,94 @@ export function NightAnalysisPage() {
     setToast('Clinical note saved to patient summary.');
   };
 
+  const readJson = async (e: React.ChangeEvent<HTMLInputElement>): Promise<unknown | null> => {
+    setFileError(null);
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return null;
+    try {
+      return JSON.parse(await file.text());
+    } catch {
+      setFileError('Could not read this file as JSON.');
+      return null;
+    }
+  };
+
+  const handleSgrUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const parsed = (await readJson(e)) as SgrRecording | null;
+    if (!parsed) return;
+    if (parsed.format !== 'SGR' || !Array.isArray(parsed.spo2) || !Array.isArray(parsed.hr)) {
+      setFileError('This is not an SGR v1 recording (expected "format": "SGR", spo2[], hr[]).');
+      return;
+    }
+    setSgrData(parsed);
+    setToast(`Loaded recording ${parsed.recording_id} (${(parsed.spo2.length / 3600).toFixed(1)} h at ${parsed.fs} Hz).`);
+  };
+
+  const handleResultUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const parsed = (await readJson(e)) as AnalysisResult | null;
+    if (!parsed) return;
+    if (typeof parsed.model_version !== 'string' || !(parsed.severity in SEVERITY_TO_RISK) || !Array.isArray(parsed.events)) {
+      setFileError('This is not a SleepGuard result file (I3: expected model_version, severity, action, events[]).');
+      return;
+    }
+    setResult(parsed);
+    setToast(`Loaded AI result for ${parsed.recording_id} (model ${parsed.model_version}).`);
+  };
+
+  // ---- What to show: loaded files first, synthetic demo data otherwise
+  const demoMode = !sgrData && !result;
+  const risk: RiskLevel = result ? SEVERITY_TO_RISK[result.severity] : patient.risk;
+  const action: ScreeningAction = result ? result.action : patient.action;
+  const ahi: number | null = result ? result.ahi_est : patient.risk === 'Insufficient data' ? null : patient.ahi;
+  const validHours = result ? result.valid_hours : patient.validHours;
+  const odi3 = result ? result.odi3 ?? null : patient.odi;
+  const modelVersion = result ? result.model_version : 'demo data';
+  const idMismatch = Boolean(sgrData && result && sgrData.recording_id !== result.recording_id);
+
+  const startClockSec = sgrData
+    ? clockToSec(sgrData.start_time.slice(11, 19))
+    : clockToSec(patient.recordingWindow.split('–')[0].trim());
+  const nightSec = sgrData
+    ? sgrData.spo2.length / (sgrData.fs || 1)
+    : result
+      ? Math.max(result.valid_hours * 3600, ...result.events.map((ev) => ev.end), 3600)
+      : patient.validHours * 3600;
+
+  const nadirIn = (start: number, end: number): number | null => {
+    if (!sgrData) return null;
+    // the oxygen low comes 10 to 30 s after the breathing event
+    const win = sgrData.spo2.slice(Math.max(0, start), Math.min(sgrData.spo2.length, end + 30));
+    const valid = win.filter((v): v is number => typeof v === 'number');
+    return valid.length ? Math.min(...valid) : null;
+  };
+
+  const timelineEvents: TimelineEvent[] = result
+    ? result.events.map((ev) => ({
+        offsetSec: ev.start,
+        time: secToClock(startClockSec + ev.start, true),
+        durationSec: ev.end - ev.start,
+        prob: ev.prob,
+        nadirSpo2: nadirIn(ev.start, ev.end),
+      }))
+    : demoMode
+      ? DEMO_EVENTS.map((ev) => ({ ...ev, offsetSec: (clockToSec(ev.time) - startClockSec + 86400) % 86400 }))
+      : [];
+  const shownEvents = timelineEvents.filter((ev) => eventFilter === 'all' || ev.prob >= 0.8);
+  const MAX_ROWS = 15;
+
   const handleExportPdf = () => {
     addReport({
       patientId: patient.id,
       patientName: patient.name,
       studyDate: RECORDING_DATES.find((d) => d.value === selectedDate)?.label.split(' (')[0] || patient.lastNight,
-      risk: patient.risk,
-      ahi: patient.ahi,
-      avgSpo2: patient.avgSpo2,
+      risk,
+      ahi: ahi ?? 0,
+      avgSpo2: result?.spo2_mean ?? patient.avgSpo2,
       format: 'PDF Summary',
       status: 'Ready',
     });
-    setToast(`Polysomnography PDF exported for ${patient.name} (${patient.id}).`);
-  };
-
-  const handleSgrUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSgrError(null);
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text) as SgrRecording;
-      if (parsed.format !== 'SGR' || !Array.isArray(parsed.spo2) || !Array.isArray(parsed.hr)) {
-        setSgrError('File does not match SGR v1 format (expected format: "SGR", spo2[], hr[]).');
-        return;
-      }
-      setSgrData(parsed);
-      setToast(`Loaded local SGR v1 recording: ${parsed.recording_id} (${parsed.spo2.length} samples at ${parsed.fs} Hz).`);
-    } catch {
-      setSgrError('Could not parse JSON file. Select a valid SGR v1 JSON recording.');
-    }
-    e.target.value = '';
+    setToast(`Screening report exported for ${patient.name} (${patient.id}).`);
   };
 
   const sgrSpo2Stats = (() => {
@@ -120,7 +204,7 @@ export function NightAnalysisPage() {
     const validHr = sgrData.hr.filter((v): v is number => typeof v === 'number');
     if (validSpo2.length === 0) return null;
     const meanSpo2 = validSpo2.reduce((a, b) => a + b, 0) / validSpo2.length;
-    const nadirSpo2 = Math.min(...validSpo2);
+    const nadirSpo2 = validSpo2.reduce((a, b) => Math.min(a, b), 100);
     const meanHr = validHr.length ? validHr.reduce((a, b) => a + b, 0) / validHr.length : 0;
     return { meanSpo2, nadirSpo2, meanHr };
   })();
@@ -133,37 +217,47 @@ export function NightAnalysisPage() {
     ? downsampleToPath(sgrData.hr, 50, 95)
     : 'M 40 68 L 85 78 L 125 84 L 160 52 L 185 79 L 230 82 L 270 42 L 295 76 L 340 38 L 365 74 L 410 56 L 445 72';
 
-  const displayMeanSpo2 = sgrSpo2Stats ? `${sgrSpo2Stats.meanSpo2.toFixed(1)}%` : `${patient.avgSpo2.toFixed(1)}%`;
-  const displayNadirSpo2 = sgrSpo2Stats ? `${sgrSpo2Stats.nadirSpo2}%` : `${patient.nadirSpo2}%`;
+  const meanSpo2 = result?.spo2_mean ?? (sgrSpo2Stats ? sgrSpo2Stats.meanSpo2 : patient.avgSpo2);
+  const nadirSpo2 = result?.spo2_min ?? (sgrSpo2Stats ? sgrSpo2Stats.nadirSpo2 : patient.nadirSpo2);
+  const displayMeanSpo2 = meanSpo2 != null ? `${meanSpo2.toFixed(1)}%` : '-';
+  const displayNadirSpo2 = nadirSpo2 != null ? `${nadirSpo2}%` : '-';
   const displayMeanHr = sgrSpo2Stats && sgrSpo2Stats.meanHr ? `${Math.round(sgrSpo2Stats.meanHr)} bpm` : `${patient.meanHr} bpm`;
   const thresholdY = 130 - ((settings.spo2AlertThreshold - 80) / 20) * 110;
+
+  const TL_X0 = 55;
+  const TL_W = 725;
+  const tlX = (sec: number) => TL_X0 + (Math.max(0, Math.min(nightSec, sec)) / Math.max(1, nightSec)) * TL_W;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ x: TL_X0 + f * TL_W, label: secToClock(startClockSec + f * nightSec) }));
+
+  const cardCls =
+    'bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-md shadow-sm';
+  const labelCls = 'font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant';
+  const btnCls =
+    'inline-flex items-center gap-2 px-3.5 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low font-label text-label-md hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors duration-state-change';
 
   return (
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-headline text-headline-lg">Overnight Polysomnography &amp; Oximetry</h1>
+          <h1 className="font-headline text-headline-lg">Overnight Oximetry &amp; AI Screening</h1>
           <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Inspect synchronized sleep stages, continuous SpO₂, heart rate, and SGR v1 recordings.
+            Load a night's recording (SGR v1) and its AI result (I3) to review them. Without files, synthetic demo data is shown.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 no-print">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleSgrUpload}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low font-label text-label-md hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors duration-state-change"
-          >
+          <input ref={sgrInputRef} type="file" accept=".json,application/json" onChange={handleSgrUpload} className="hidden" />
+          <input ref={resultInputRef} type="file" accept=".json,application/json" onChange={handleResultUpload} className="hidden" />
+          <button type="button" onClick={() => sgrInputRef.current?.click()} className={btnCls}>
             <span className="material-symbols-outlined text-title-md text-light-secondary dark:text-dark-secondary" aria-hidden="true">
               upload_file
             </span>
-            <span>Load SGR v1 JSON</span>
+            <span>Load recording (SGR)</span>
+          </button>
+          <button type="button" onClick={() => resultInputRef.current?.click()} className={btnCls}>
+            <span className="material-symbols-outlined text-title-md text-light-secondary dark:text-dark-secondary" aria-hidden="true">
+              psychology
+            </span>
+            <span>Load AI result</span>
           </button>
           <button
             type="button"
@@ -173,48 +267,58 @@ export function NightAnalysisPage() {
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
               picture_as_pdf
             </span>
-            <span>Export PDF</span>
+            <span>Export report</span>
           </button>
         </div>
       </div>
 
       <Toast message={toast} onClose={() => setToast(null)} />
 
-      {sgrError && (
-        <div
-          role="alert"
-          className="rounded-md bg-light-error-container text-light-on-error-container px-4 py-3 flex items-center gap-2"
-        >
+      {(fileError || idMismatch) && (
+        <div role="alert" className="rounded-md bg-light-error-container text-light-on-error-container px-4 py-3 flex items-center gap-2">
           <span className="material-symbols-outlined text-title-md" aria-hidden="true">
             error
           </span>
-          <span className="font-body text-body-md">{sgrError}</span>
+          <span className="font-body text-body-md">
+            {fileError ||
+              `The AI result (${result?.recording_id}) is for a different recording than the one loaded (${sgrData?.recording_id}).`}
+          </span>
         </div>
       )}
 
-      {sgrData && (
+      {!demoMode && (
         <div className="rounded-md bg-light-secondary-container/40 border border-light-secondary/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
           <span className="font-body text-body-sm text-light-on-secondary-container">
-            Viewing local SGR v1 file:{' '}
-            <strong className="font-mono text-mono-sm">{sgrData.recording_id}</strong> ({sgrData.spo2.length} samples • fs={sgrData.fs} Hz)
+            {sgrData && (
+              <>
+                Recording <strong className="font-mono text-mono-sm">{sgrData.recording_id}</strong> ({sgrData.spo2.length} s){' '}
+              </>
+            )}
+            {result && (
+              <>
+                • AI result <strong className="font-mono text-mono-sm">{result.model_version}</strong>
+              </>
+            )}
+            {!result && ' • No AI result loaded: summary values are demo data.'}
           </span>
           <button
             type="button"
-            onClick={() => setSgrData(null)}
+            onClick={() => {
+              setSgrData(null);
+              setResult(null);
+            }}
             className="font-label text-label-sm text-light-secondary hover:underline"
           >
-            Clear local file
+            Clear files
           </button>
         </div>
       )}
 
-      {/* Patient & Date Selector + SGR Classification */}
-      <section className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-md p-5 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-        <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* Patient & night selector + AI screening result */}
+      <section className={`${cardCls} p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center`}>
+        <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <label className="flex flex-col gap-1">
-            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Patient
-            </span>
+            <span className={labelCls}>Patient</span>
             <select
               value={selectedPatientId}
               onChange={(e) => handlePatientChange(e.target.value)}
@@ -228,9 +332,7 @@ export function NightAnalysisPage() {
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Recording night
-            </span>
+            <span className={labelCls}>Recording night</span>
             <select
               value={selectedDate}
               onChange={(e) => handleDateChange(e.target.value)}
@@ -245,110 +347,96 @@ export function NightAnalysisPage() {
           </label>
         </div>
 
-        <div className="lg:col-span-6 flex flex-wrap items-center justify-between lg:justify-end gap-4 pt-2 lg:pt-0 border-t lg:border-t-0 border-light-outline-variant/40 dark:border-dark-outline-variant">
+        <div className="lg:col-span-7 flex flex-wrap items-center justify-between lg:justify-end gap-x-6 gap-y-3 pt-2 lg:pt-0 border-t lg:border-t-0 border-light-outline-variant/40 dark:border-dark-outline-variant">
           <div className="flex flex-col">
-            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              SGR classification
+            <span className={labelCls}>AI screening result</span>
+            <div className="flex flex-wrap items-center gap-2 mt-1">
+              <RiskBadge risk={risk} />
+              <ActionBadge action={action} />
+            </div>
+          </div>
+          <div>
+            <span className={`${labelCls} block`}>Predicted AHI</span>
+            <span className="font-mono text-mono-md tabular-nums">{ahi != null ? `${ahi.toFixed(1)} /h` : '-'}</span>
+          </div>
+          <div>
+            <span className={`${labelCls} block`}>Valid hours</span>
+            <span className="font-mono text-mono-md tabular-nums">{validHours.toFixed(1)} h</span>
+          </div>
+          <div>
+            <span className={`${labelCls} block`}>Mean / nadir SpO₂</span>
+            <span className="font-mono text-mono-md tabular-nums">
+              {displayMeanSpo2} / <span className="text-light-error dark:text-dark-error">{displayNadirSpo2}</span>
             </span>
-            <div className="flex items-center gap-2 mt-1">
-              <RiskBadge risk={patient.risk} />
-              <span className="font-mono text-mono-md tabular-nums">AHI {patient.ahi} /hr</span>
-            </div>
           </div>
-          <div className="flex items-center gap-4 border-l border-light-outline-variant/60 dark:border-dark-outline-variant pl-4">
-            <div>
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
-                Mean SpO₂
-              </span>
-              <span className="font-mono text-mono-md tabular-nums">{displayMeanSpo2}</span>
-            </div>
-            <div>
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
-                Nadir SpO₂
-              </span>
-              <span className="font-mono text-mono-md text-light-error dark:text-dark-error tabular-nums">
-                {displayNadirSpo2}
-              </span>
-            </div>
+          <div>
+            <span className={`${labelCls} block`}>ODI 3%</span>
+            <span className="font-mono text-mono-md tabular-nums">{odi3 != null ? `${odi3.toFixed(1)} /h` : '-'}</span>
           </div>
+          {result?.t90_min != null && (
+            <div>
+              <span className={`${labelCls} block`}>Time &lt; 90%</span>
+              <span className="font-mono text-mono-md tabular-nums">{result.t90_min.toFixed(1)} min</span>
+            </div>
+          )}
         </div>
+
+        <p className="lg:col-span-12 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant border-t border-light-outline-variant/40 dark:border-dark-outline-variant pt-3">
+          Model <span className="font-mono text-mono-sm">{modelVersion}</span>. Refer for a sleep study when predicted AHI is
+          {' '}{MODEL_REFER_CUTOFF} or more. SleepGuard is a screening tool; a doctor reviews every result and PSG confirms the diagnosis.
+          {result && result.quality.warnings.length > 0 && (
+            <span className="block mt-1 text-warning">
+              Signal quality ({Math.round(result.quality.valid_fraction * 100)}% valid): {result.quality.warnings.join('; ')}
+            </span>
+          )}
+        </p>
       </section>
 
-      {/* Sleep-stage hypnogram */}
-      <section className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-md p-6 shadow-sm flex flex-col gap-5">
+      {/* Detected event timeline (no sleep stages: oximetry cannot measure them) */}
+      <section className={`${cardCls} p-6 flex flex-col gap-4`}>
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h2 className="font-headline text-headline-sm">
-              Sleep-stage hypnogram &amp; respiratory event timeline
-            </h2>
+            <h2 className="font-headline text-headline-sm">Detected event timeline</h2>
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Synchronized 8-hour nocturnal architecture (22:30 – 06:30)
+              Each mark is a breathing event found by the AI from SpO₂ and pulse ({timelineEvents.length} events).
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-label-sm font-label">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-light-primary" />
-              Deep (N3)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-light-secondary" />
-              Light (N1/N2)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-info" />
-              REM
-            </span>
-            <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-light-error" />
-              Apnea cluster
+              probability ≥ 0.8
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-warning" />
+              below 0.8
             </span>
           </div>
         </header>
 
-        <svg viewBox="0 0 800 150" className="w-full h-40" role="img" aria-label="Sleep stage hypnogram and respiratory event timeline">
-          <g stroke="#DFE2EC" strokeWidth="1" className="dark:opacity-25">
-            <line x1="55" y1="20" x2="780" y2="20" />
-            <line x1="55" y1="50" x2="780" y2="50" />
-            <line x1="55" y1="80" x2="780" y2="80" />
-            <line x1="55" y1="110" x2="780" y2="110" />
-          </g>
-          <g fontFamily="PT Sans, sans-serif" fontSize="11" className="fill-light-on-surface-variant dark:fill-dark-on-surface-variant">
-            <text x="6" y="24">Wake</text>
-            <text x="6" y="54">REM</text>
-            <text x="6" y="84">Light</text>
-            <text x="6" y="114">Deep</text>
-          </g>
-          <path
-            d="M 55 20 H 95 V 80 H 165 V 110 H 240 V 80 H 285 V 50 H 335 V 80 H 410 V 110 H 460 V 80 H 510 V 50 H 590 V 80 H 655 V 50 H 715 V 80 H 750 V 20 H 780"
-            fill="none"
-            stroke="#0F3D66"
-            strokeWidth="2.5"
-            className="dark:stroke-dark-primary"
-          />
-          <g fill="#BA1A1A">
-            <rect x="288" y="122" width="6" height="12" rx="1" />
-            <rect x="302" y="122" width="8" height="12" rx="1" />
-            <rect x="318" y="122" width="6" height="12" rx="1" />
-            <rect x="515" y="122" width="9" height="12" rx="1" />
-            <rect x="530" y="122" width="7" height="12" rx="1" />
-            <rect x="545" y="122" width="10" height="12" rx="1" />
-            <rect x="562" y="122" width="8" height="12" rx="1" />
-            <rect x="665" y="122" width="7" height="12" rx="1" />
-            <rect x="682" y="122" width="9" height="12" rx="1" />
-          </g>
-          <g
-            fontFamily="Source Code Pro, monospace"
-            fontSize="10"
-            textAnchor="middle"
-            className="fill-light-on-surface-variant dark:fill-dark-on-surface-variant"
-          >
-            <text x="55" y="146">22:30</text>
-            <text x="236" y="146">00:30</text>
-            <text x="417" y="146">02:30</text>
-            <text x="598" y="146">04:30</text>
-            <text x="775" y="146">06:30</text>
+        <svg viewBox="0 0 800 70" className="w-full h-20" role="img" aria-label="Detected event timeline">
+          <rect x={TL_X0} y="14" width={TL_W} height="26" rx="3" fill="#EBEEF1" className="dark:opacity-20" />
+          {timelineEvents.map((ev, i) => (
+            <rect
+              key={`${ev.offsetSec}-${i}`}
+              x={tlX(ev.offsetSec)}
+              y="14"
+              width={Math.max(1.5, (ev.durationSec / Math.max(1, nightSec)) * TL_W)}
+              height="26"
+              fill={ev.prob >= 0.8 ? '#BA1A1A' : '#B45309'}
+              opacity={0.85}
+            />
+          ))}
+          <g fontFamily="Source Code Pro, monospace" fontSize="10" textAnchor="middle" className="fill-light-on-surface-variant dark:fill-dark-on-surface-variant">
+            {ticks.map((t) => (
+              <text key={t.x} x={t.x} y="60">
+                {t.label}
+              </text>
+            ))}
           </g>
         </svg>
+        <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          Oximetry cannot tell apnea from hypopnea, obstructive from central events, or sleep stages, so these are not shown. AHI is per hour of recording.
+        </p>
       </section>
 
       {/* SpO2 & Heart Rate Charts */}
@@ -403,62 +491,61 @@ export function NightAnalysisPage() {
         </article>
       </section>
 
-      {/* Event Table & Clinical Notes */}
+      {/* Event table & clinical notes */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <article className="lg:col-span-7 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-md p-6 shadow-sm flex flex-col gap-4">
+        <article className={`lg:col-span-7 ${cardCls} p-6 flex flex-col gap-4`}>
           <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="font-headline text-headline-sm">Respiratory event log</h2>
+            <h2 className="font-headline text-headline-sm">Detected event log</h2>
             <select
               value={eventFilter}
-              onChange={(e) => setEventFilter(e.target.value)}
-              aria-label="Filter respiratory events"
+              onChange={(e) => setEventFilter(e.target.value as 'all' | 'high')}
+              aria-label="Filter detected events"
               className="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3 py-1.5 font-body text-body-sm"
             >
-              <option value="All">All events</option>
-              <option value="Obstructive Apnea">Obstructive Apnea</option>
-              <option value="Hypopnea">Hypopnea</option>
-              <option value="Desaturation">Desaturation</option>
+              <option value="all">All events</option>
+              <option value="high">Probability ≥ 0.8</option>
             </select>
           </header>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead className="border-b border-light-outline-variant/60 dark:border-dark-outline-variant">
                 <tr>
-                  <th scope="col" className="py-2 pr-3 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Time
-                  </th>
-                  <th scope="col" className="py-2 px-3 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Event type
-                  </th>
-                  <th scope="col" className="py-2 px-3 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Stage
-                  </th>
-                  <th scope="col" className="py-2 px-3 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Duration
-                  </th>
-                  <th scope="col" className="py-2 pl-3 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Nadir SpO₂
-                  </th>
+                  {['Start time', 'Duration', 'AI probability', 'Lowest SpO₂ after'].map((h) => (
+                    <th
+                      key={h}
+                      scope="col"
+                      className="py-2 pr-3 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                    >
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant/40 dark:divide-dark-outline-variant">
-                {filteredEvents.map((ev) => (
-                  <tr key={ev.time} className="hover:bg-light-surface-container-low/60 dark:hover:bg-dark-surface-container">
+                {shownEvents.slice(0, MAX_ROWS).map((ev, i) => (
+                  <tr key={`${ev.time}-${i}`} className="hover:bg-light-surface-container-low/60 dark:hover:bg-dark-surface-container">
                     <td className="py-2.5 pr-3 font-mono text-mono-sm">{ev.time}</td>
-                    <td className="py-2.5 px-3 font-body text-body-md">{ev.type}</td>
-                    <td className="py-2.5 px-3 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {ev.stage}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    <td className="py-2.5 pr-3 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       {ev.durationSec}s
                     </td>
-                    <td className="py-2.5 pl-3 font-mono text-mono-sm text-light-error dark:text-dark-error">
-                      {ev.nadirSpo2}%
+                    <td className="py-2.5 pr-3 font-mono text-mono-sm">{ev.prob.toFixed(2)}</td>
+                    <td className="py-2.5 pr-3 font-mono text-mono-sm text-light-error dark:text-dark-error">
+                      {ev.nadirSpo2 != null ? `${ev.nadirSpo2}%` : '-'}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {shownEvents.length > MAX_ROWS && (
+              <p className="pt-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Showing the first {MAX_ROWS} of {shownEvents.length} events.
+              </p>
+            )}
+            {shownEvents.length === 0 && (
+              <p className="pt-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                No events to show. Load an AI result to see its events.
+              </p>
+            )}
           </div>
         </article>
 

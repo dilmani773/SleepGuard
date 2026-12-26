@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertLevelBadge, RiskBadge } from '../components/Badges';
+import { ActionBadge, AlertLevelBadge, RiskBadge } from '../components/Badges';
 import { useApp } from '../context/AppContext';
-import { TREND_SETS } from '../mock/mockData';
+import { MODEL_REFER_CUTOFF, TREND_SETS } from '../mock/mockData';
 import type { TrendPoint } from '../types';
 
 type RangeKey = '7d' | '14d' | '30d';
@@ -16,8 +16,29 @@ export function DashboardPage() {
   const xStart = 55;
   const xEnd = 645;
   const step = (xEnd - xStart) / (trendData.length - 1);
-  const yFor = (score: number) => 170 - ((score - 60) / 30) * 150;
-  const pts = trendData.map((d, i) => ({ x: xStart + i * step, y: yFor(d.score), ...d }));
+  // y axis: predicted AHI 10 to 25 events/h
+  const yFor = (ahi: number) => 170 - ((ahi - 10) / 15) * 150;
+  const pts = trendData.map((d, i) => ({ x: xStart + i * step, y: yFor(d.ahi), ...d }));
+  const cutoffY = yFor(MODEL_REFER_CUTOFF);
+
+  const referred = patients.filter((p) => p.action === 'refer_sleep_lab').length;
+  const withAhi = patients.filter((p) => p.risk !== 'Insufficient data');
+  const meanAhi = withAhi.length ? withAhi.reduce((a, p) => a + p.ahi, 0) / withAhi.length : 0;
+  const CIRC = 2 * Math.PI * 64;
+  const SEVERITY_ORDER = [
+    { risk: 'Normal', color: '#0F766E', dot: 'bg-success', hover: 'hover:bg-success-container/50' },
+    { risk: 'Mild', color: '#1D4ED8', dot: 'bg-info', hover: 'hover:bg-info-container/50' },
+    { risk: 'Moderate', color: '#B45309', dot: 'bg-warning', hover: 'hover:bg-warning-container/50' },
+    { risk: 'Severe', color: '#BA1A1A', dot: 'bg-light-error', hover: 'hover:bg-light-error-container/50' },
+  ];
+  let acc = 0;
+  const donut = SEVERITY_ORDER.map((d) => {
+    const n = patients.filter((p) => p.risk === d.risk).length;
+    const len = patients.length ? (n / patients.length) * CIRC : 0;
+    const seg = { ...d, n, len, offset: -acc, pct: patients.length ? `${Math.round((100 * n) / patients.length)}%` : '0%' };
+    acc += len;
+    return seg;
+  });
   const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
   const areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)} 170 L ${pts[0].x.toFixed(1)} 170 Z`;
 
@@ -70,15 +91,15 @@ export function DashboardPage() {
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="font-headline text-display-md tabular-nums">148</span>
-            <span className="font-label text-label-sm text-success">+6 this month</span>
+            <span className="font-headline text-display-md tabular-nums">{patients.length}</span>
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">synthetic demo cohort</span>
           </div>
         </article>
 
         <article className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-md p-5 shadow-sm flex flex-col justify-between gap-3 h-full">
           <div className="flex items-center justify-between gap-2">
             <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Active monitoring
+              Referred for sleep study
             </span>
             <span className="w-9 h-9 rounded-full bg-success-container text-on-success-container inline-flex items-center justify-center">
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -87,9 +108,9 @@ export function DashboardPage() {
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="font-headline text-display-md tabular-nums">112</span>
+            <span className="font-headline text-display-md tabular-nums">{referred}</span>
             <span className="font-label text-label-sm text-light-secondary dark:text-dark-secondary">
-              75.7% adherence
+              predicted AHI ≥ {MODEL_REFER_CUTOFF}
             </span>
           </div>
         </article>
@@ -121,7 +142,7 @@ export function DashboardPage() {
         <article className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-md p-5 shadow-sm flex flex-col justify-between gap-3 h-full">
           <div className="flex items-center justify-between gap-2">
             <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Average sleep score
+              Mean predicted AHI
             </span>
             <span className="w-9 h-9 rounded-full bg-light-secondary-container text-light-on-secondary-container inline-flex items-center justify-center">
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -130,8 +151,8 @@ export function DashboardPage() {
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="font-headline text-display-md tabular-nums">76.4</span>
-            <span className="font-label text-label-sm text-success">+2.1 vs last wk</span>
+            <span className="font-headline text-display-md tabular-nums">{meanAhi.toFixed(1)}</span>
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">events/h, last night</span>
           </div>
         </article>
       </section>
@@ -142,9 +163,9 @@ export function DashboardPage() {
         <article className="lg:col-span-8 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-md p-6 shadow-sm flex flex-col gap-4">
           <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="font-headline text-headline-sm">Cohort sleep score &amp; SpO₂ trend</h2>
+              <h2 className="font-headline text-headline-sm">Cohort predicted AHI &amp; SpO₂ trend</h2>
               <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Nightly mean sleep quality index across active patients
+                Nightly mean of the model's predicted AHI across patients. Dashed line: referral cutoff.
               </p>
             </div>
             <div
@@ -177,7 +198,7 @@ export function DashboardPage() {
               viewBox="0 0 680 220"
               className="w-full h-56 overflow-visible"
               role="img"
-              aria-label="Cohort sleep score trend chart"
+              aria-label="Cohort predicted AHI trend chart"
             >
               <defs>
                 <linearGradient id="scoreGrad" x1="0" y1="0" x2="0" y2="1">
@@ -192,11 +213,12 @@ export function DashboardPage() {
                 <line x1="40" y1="170" x2="660" y2="170" />
               </g>
               <g fill="#42474E" fontFamily="Source Code Pro, monospace" fontSize="11" className="dark:fill-dark-on-surface-variant">
-                <text x="6" y="24">90</text>
-                <text x="6" y="74">80</text>
-                <text x="6" y="124">70</text>
-                <text x="6" y="174">60</text>
+                <text x="6" y="24">25</text>
+                <text x="6" y="74">20</text>
+                <text x="6" y="124">15</text>
+                <text x="6" y="174">10</text>
               </g>
+              <line x1="40" y1={cutoffY} x2="660" y2={cutoffY} stroke="#BA1A1A" strokeWidth="1" strokeDasharray="5 4" />
               <path d={areaD} fill="url(#scoreGrad)" />
               <path d={lineD} fill="none" stroke="#00696D" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
               <g>
@@ -211,7 +233,7 @@ export function DashboardPage() {
                     strokeWidth="2.5"
                     tabIndex={0}
                     className="cursor-pointer"
-                    aria-label={`${p.label}: score ${p.score}, SpO2 ${p.spo2}%`}
+                    aria-label={`${p.label}: mean predicted AHI ${p.ahi}, SpO2 ${p.spo2}%`}
                     onMouseEnter={() => setHovered(p)}
                     onFocus={() => setHovered(p)}
                   />
@@ -233,7 +255,7 @@ export function DashboardPage() {
             </svg>
             {hovered && (
               <div className="mt-2 px-3 py-1.5 rounded bg-light-inverse-surface text-light-inverse-on-surface font-mono text-mono-sm inline-flex items-center gap-3">
-                {hovered.label} • Avg Sleep Score: {hovered.score} • Mean SpO₂: {hovered.spo2}%
+                {hovered.label} • Mean predicted AHI: {hovered.ahi} /h • Mean SpO₂: {hovered.spo2}%
               </div>
             )}
           </div>
@@ -242,59 +264,29 @@ export function DashboardPage() {
         {/* Severity Distribution Chart */}
         <article className="lg:col-span-4 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-md p-6 shadow-sm flex flex-col justify-between gap-4">
           <header>
-            <h2 className="font-headline text-headline-sm">SGR severity distribution</h2>
+            <h2 className="font-headline text-headline-sm">Severity distribution (model)</h2>
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Current classification of 148 patients
+              Predicted severity of {patients.length} patients, last night
             </p>
           </header>
 
           <div className="flex items-center justify-center py-2">
             <svg viewBox="0 0 180 180" className="w-44 h-44" role="img" aria-label="Severity distribution donut chart">
               <circle cx="90" cy="90" r="64" fill="none" stroke="#EBEEF1" strokeWidth="22" className="dark:opacity-20" />
-              <circle
-                cx="90"
-                cy="90"
-                r="64"
-                fill="none"
-                stroke="#0F766E"
-                strokeWidth="22"
-                strokeDasharray="152.8 402.1"
-                strokeDashoffset="0"
-                transform="rotate(-90 90 90)"
-              />
-              <circle
-                cx="90"
-                cy="90"
-                r="64"
-                fill="none"
-                stroke="#1D4ED8"
-                strokeWidth="22"
-                strokeDasharray="116.6 402.1"
-                strokeDashoffset="-152.8"
-                transform="rotate(-90 90 90)"
-              />
-              <circle
-                cx="90"
-                cy="90"
-                r="64"
-                fill="none"
-                stroke="#B45309"
-                strokeWidth="22"
-                strokeDasharray="80.4 402.1"
-                strokeDashoffset="-269.4"
-                transform="rotate(-90 90 90)"
-              />
-              <circle
-                cx="90"
-                cy="90"
-                r="64"
-                fill="none"
-                stroke="#BA1A1A"
-                strokeWidth="22"
-                strokeDasharray="52.3 402.1"
-                strokeDashoffset="-349.8"
-                transform="rotate(-90 90 90)"
-              />
+              {donut.map((d) => (
+                <circle
+                  key={d.risk}
+                  cx="90"
+                  cy="90"
+                  r="64"
+                  fill="none"
+                  stroke={d.color}
+                  strokeWidth="22"
+                  strokeDasharray={`${d.len.toFixed(1)} ${CIRC.toFixed(1)}`}
+                  strokeDashoffset={d.offset.toFixed(1)}
+                  transform="rotate(-90 90 90)"
+                />
+              ))}
               <text
                 x="90"
                 y="86"
@@ -304,7 +296,7 @@ export function DashboardPage() {
                 fontWeight="600"
                 className="fill-light-on-surface dark:fill-dark-on-surface"
               >
-                148
+                {patients.length}
               </text>
               <text
                 x="90"
@@ -320,12 +312,7 @@ export function DashboardPage() {
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
-            {[
-              { risk: 'Normal', pct: '38%', dot: 'bg-success', hover: 'hover:bg-success-container/50' },
-              { risk: 'Mild', pct: '29%', dot: 'bg-info', hover: 'hover:bg-info-container/50' },
-              { risk: 'Moderate', pct: '20%', dot: 'bg-warning', hover: 'hover:bg-warning-container/50' },
-              { risk: 'Severe', pct: '13%', dot: 'bg-light-error', hover: 'hover:bg-light-error-container/50' },
-            ].map((item) => (
+            {donut.map((item) => (
               <Link
                 key={item.risk}
                 to={`/patients?risk=${item.risk}`}
@@ -425,13 +412,13 @@ export function DashboardPage() {
                     Patient
                   </th>
                   <th scope="col" className="py-2.5 px-3 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Sleep score
+                    Predicted AHI
                   </th>
                   <th scope="col" className="py-2.5 px-3 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Avg SpO₂
                   </th>
                   <th scope="col" className="py-2.5 px-3 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    SGR severity
+                    Severity / action
                   </th>
                   <th scope="col" className="py-2.5 pl-3 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-right">
                     Action
@@ -452,7 +439,7 @@ export function DashboardPage() {
                         {p.id} • {p.lastNightTime}
                       </span>
                     </td>
-                    <td className="py-3 px-3 font-mono text-mono-md tabular-nums">{p.score}</td>
+                    <td className="py-3 px-3 font-mono text-mono-md tabular-nums">{p.risk === 'Insufficient data' ? '-' : p.ahi.toFixed(1)}</td>
                     <td
                       className={`py-3 px-3 font-mono text-mono-md tabular-nums ${
                         p.avgSpo2 < 90
@@ -465,7 +452,10 @@ export function DashboardPage() {
                       {p.avgSpo2.toFixed(1)}%
                     </td>
                     <td className="py-3 px-3">
-                      <RiskBadge risk={p.risk} />
+                      <div className="flex flex-col items-start gap-1">
+                        <RiskBadge risk={p.risk} />
+                        <ActionBadge action={p.action} />
+                      </div>
                     </td>
                     <td className="py-3 pl-3 text-right">
                       <Link

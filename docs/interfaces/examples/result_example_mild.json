@@ -1,0 +1,188 @@
+{
+  "recording_id": "synthetic-mild-83631a41",
+  "model_version": "sg-m0-0.1.0",
+  "valid_hours": 6.94,
+  "ahi_est": 4.9,
+  "severity": "normal",
+  "action": "no_referral",
+  "odi3": 4.9,
+  "spo2_mean": 96.7,
+  "spo2_min": 87.0,
+  "t90_min": 0.7,
+  "events": [
+    {
+      "start": 579,
+      "end": 590,
+      "prob": 1.0
+    },
+    {
+      "start": 1776,
+      "end": 1787,
+      "prob": 1.0
+    },
+    {
+      "start": 2131,
+      "end": 2148,
+      "prob": 1.0
+    },
+    {
+      "start": 2345,
+      "end": 2371,
+      "prob": 1.0
+    },
+    {
+      "start": 3783,
+      "end": 3794,
+      "prob": 1.0
+    },
+    {
+      "start": 3910,
+      "end": 3922,
+      "prob": 1.0
+    },
+    {
+      "start": 4938,
+      "end": 4970,
+      "prob": 1.0
+    },
+    {
+      "start": 5259,
+      "end": 5281,
+      "prob": 1.0
+    },
+    {
+      "start": 5508,
+      "end": 5525,
+      "prob": 1.0
+    },
+    {
+      "start": 8210,
+      "end": 8230,
+      "prob": 1.0
+    },
+    {
+      "start": 8934,
+      "end": 8952,
+      "prob": 1.0
+    },
+    {
+      "start": 10171,
+      "end": 10203,
+      "prob": 1.0
+    },
+    {
+      "start": 10325,
+      "end": 10337,
+      "prob": 1.0
+    },
+    {
+      "start": 10839,
+      "end": 10855,
+      "prob": 1.0
+    },
+    {
+      "start": 11461,
+      "end": 11490,
+      "prob": 1.0
+    },
+    {
+      "start": 11546,
+      "end": 11559,
+      "prob": 1.0
+    },
+    {
+      "start": 11710,
+      "end": 11738,
+      "prob": 1.0
+    },
+    {
+      "start": 12191,
+      "end": 12222,
+      "prob": 1.0
+    },
+    {
+      "start": 12268,
+      "end": 12284,
+      "prob": 1.0
+    },
+    {
+      "start": 13492,
+      "end": 13515,
+      "prob": 1.0
+    },
+    {
+      "start": 14405,
+      "end": 14423,
+      "prob": 1.0
+    },
+    {
+      "start": 15118,
+      "end": 15136,
+      "prob": 1.0
+    },
+    {
+      "start": 15770,
+      "end": 15793,
+      "prob": 1.0
+    },
+    {
+      "start": 18208,
+      "end": 18244,
+      "prob": 1.0
+    },
+    {
+      "start": 18676,
+      "end": 18689,
+      "prob": 1.0
+    },
+    {
+      "start": 19162,
+      "end": 19179,
+      "prob": 1.0
+    },
+    {
+      "start": 19386,
+      "end": 19401,
+      "prob": 1.0
+    },
+    {
+      "start": 20340,
+      "end": 20363,
+      "prob": 1.0
+    },
+    {
+      "start": 20434,
+      "end": 20447,
+      "prob": 1.0
+    },
+    {
+      "start": 20520,
+      "end": 20552,
+      "prob": 1.0
+    },
+    {
+      "start": 20963,
+      "end": 20980,
+      "prob": 1.0
+    },
+    {
+      "start": 22784,
+      "end": 22796,
+      "prob": 1.0
+    },
+    {
+      "start": 23464,
+      "end": 23480,
+      "prob": 1.0
+    },
+    {
+      "start": 24299,
+      "end": 24310,
+      "prob": 1.0
+    }
+  ],
+  "quality": {
+    "valid_fraction": 0.992,
+    "warnings": []
+  }
+}

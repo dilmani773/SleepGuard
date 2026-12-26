@@ -11,6 +11,7 @@ import type {
   ClinicalReport,
   Patient,
   RiskLevel,
+  ScreeningAction,
 } from '../types';
 
 interface NewPatientInput {
@@ -39,6 +40,14 @@ interface AppContextValue {
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
+
+// Demo only: the real action comes from the model output (I3), not from the risk class.
+function actionFor(risk: RiskLevel): ScreeningAction {
+  if (risk === 'Moderate' || risk === 'Severe') return 'refer_sleep_lab';
+  if (risk === 'Mild') return 'consider_referral';
+  if (risk === 'Insufficient data') return 'repeat_recording';
+  return 'no_referral';
+}
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -74,7 +83,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signInDemo = () => {
-    signIn('demo@pacificsleep.org');
+    signIn('demo@sleepguard.example');
   };
 
   const signOut = () => {
@@ -96,9 +105,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       age: input.age,
       sex: 'Female',
       sensorSerial: input.sensorSerial.trim().toUpperCase(),
-      cpapAdherence: 100,
-      score: input.risk === 'Severe' ? 66 : input.risk === 'Moderate' ? 76 : input.risk === 'Mild' ? 84 : 90,
       risk: input.risk,
+      action: actionFor(input.risk),
       lastNight: 'Dec 25, 2026',
       lastNightTime: 'Just enrolled',
       status: input.risk === 'Severe' ? 'Review Needed' : 'Active',
@@ -107,10 +115,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       odi: input.risk === 'Severe' ? 28.0 : input.risk === 'Moderate' ? 16.5 : input.risk === 'Mild' ? 7.8 : 2.1,
       ahi: input.risk === 'Severe' ? 31.0 : input.risk === 'Moderate' ? 18.2 : input.risk === 'Mild' ? 8.6 : 2.5,
       eventsCount: input.risk === 'Severe' ? 180 : input.risk === 'Moderate' ? 110 : input.risk === 'Mild' ? 52 : 16,
-      duration: '7h 00m',
-      sleepWindow: '22:45 – 05:45',
+      validHours: 7.0,
+      recordingWindow: '22:45 – 05:45',
       meanHr: 63,
-      baselineScore: 80,
       ahiHistory: [
         { date: 'Dec 19', ahi: 12 },
         { date: 'Dec 20', ahi: 14 },
@@ -120,7 +127,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         { date: 'Dec 24', ahi: 15 },
         { date: 'Dec 25', ahi: input.risk === 'Severe' ? 31 : input.risk === 'Moderate' ? 18.2 : input.risk === 'Mild' ? 8.6 : 2.5 },
       ],
-      notes: 'Newly enrolled patient. Baseline overnight SGR recording awaiting clinician review.',
+      notes: 'Newly enrolled patient. First overnight recording awaiting clinician review.',
     };
     setPatients((prev) => [newPatient, ...prev]);
     return newPatient;

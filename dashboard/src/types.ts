@@ -1,7 +1,9 @@
-export type RiskLevel = 'Normal' | 'Mild' | 'Moderate' | 'Severe';
+// Severity classes from the model (AHI 5 / 15 / 30). 'Insufficient data' = under 4 valid hours.
+export type RiskLevel = 'Normal' | 'Mild' | 'Moderate' | 'Severe' | 'Insufficient data';
+// Screening action from the model. Refer when predicted AHI >= model referral cutoff.
+export type ScreeningAction = 'no_referral' | 'consider_referral' | 'refer_sleep_lab' | 'repeat_recording';
 export type PatientStatus = 'Active' | 'Review Needed' | 'Paused';
 export type AlertLevel = 'Critical' | 'Warning' | 'Info';
-export type RespiratoryEventType = 'Obstructive Apnea' | 'Hypopnea' | 'Desaturation';
 
 export interface Patient {
   id: string;
@@ -10,9 +12,8 @@ export interface Patient {
   age: number;
   sex: 'Female' | 'Male';
   sensorSerial: string;
-  cpapAdherence: number;
-  score: number;
   risk: RiskLevel;
+  action: ScreeningAction;
   lastNight: string;
   lastNightTime: string;
   status: PatientStatus;
@@ -21,10 +22,9 @@ export interface Patient {
   odi: number;
   ahi: number;
   eventsCount: number;
-  duration: string;
-  sleepWindow: string;
+  validHours: number;
+  recordingWindow: string;
   meanHr: number;
-  baselineScore: number;
   ahiHistory: { date: string; ahi: number }[];
   notes: string;
 }
@@ -41,12 +41,13 @@ export interface ClinicalAlert {
   read: boolean;
 }
 
-export interface RespiratoryEvent {
+// A breathing event found by the model (from SpO2 and pulse only: it cannot tell
+// apnea from hypopnea, obstructive from central, or sleep stage).
+export interface DetectedEvent {
   time: string;
-  type: RespiratoryEventType;
   durationSec: number;
-  nadirSpo2: number;
-  stage: 'REM' | 'Light' | 'Deep';
+  prob: number;
+  nadirSpo2: number | null;
 }
 
 export interface ClinicalReport {
@@ -64,7 +65,7 @@ export interface ClinicalReport {
 
 export interface TrendPoint {
   label: string;
-  score: number;
+  ahi: number;
   spo2: number;
 }
 
@@ -83,6 +84,22 @@ export interface SgrRecording {
   spo2: (number | null)[];
   hr: (number | null)[];
   quality: (number | null)[];
+}
+
+// I3: model output, see docs/interfaces/I3-result.md (source of truth: ml/sleepguard_ml/schemas.py AnalysisResult)
+export interface AnalysisResult {
+  recording_id: string;
+  model_version: string;
+  valid_hours: number;
+  ahi_est: number | null;
+  severity: 'normal' | 'mild' | 'moderate' | 'severe' | 'insufficient_data';
+  action: ScreeningAction;
+  odi3?: number | null;
+  spo2_mean?: number | null;
+  spo2_min?: number | null;
+  t90_min?: number | null;
+  events: { start: number; end: number; prob: number }[];
+  quality: { valid_fraction: number; warnings: string[] };
 }
 
 export interface AppSettings {

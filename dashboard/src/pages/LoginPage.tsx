@@ -64,7 +64,7 @@ export function LoginPage() {
                 SleepGuard
               </span>
               <span className="font-body text-body-sm text-light-on-primary-container">
-                Clinical Sleep Apnea Telemetry
+                Sleep Apnea Screening
               </span>
             </div>
           </div>
@@ -74,7 +74,7 @@ export function LoginPage() {
               Overnight respiratory insight, ready for morning rounds.
             </h1>
             <p className="font-body text-body-lg text-light-on-primary-container text-pretty max-w-prose">
-              Review continuous SpO₂ oximetry, SGR severity classifications, and automated respiratory event scoring across your entire sleep clinic cohort.
+              Review overnight SpO₂ and pulse, the AI's predicted AHI and severity, and who should be referred for a sleep study.
             </p>
           </div>
 
@@ -86,7 +86,7 @@ export function LoginPage() {
               <div>
                 <p className="font-title text-title-md text-light-on-primary">Continuous nocturnal telemetry</p>
                 <p className="font-body text-body-sm text-light-on-primary-container">
-                  Synchronized SpO₂, heart rate, and sleep-stage hypnograms.
+                  Overnight SpO₂ and pulse traces with AI-detected events.
                 </p>
               </div>
             </div>
@@ -97,7 +97,7 @@ export function LoginPage() {
               <div>
                 <p className="font-title text-title-md text-light-on-primary">HIPAA-aligned clinical audit</p>
                 <p className="font-body text-body-sm text-light-on-primary-container">
-                  Role-based clinician access with encrypted PDF study exports.
+                  Research prototype: demo sign-in and synthetic patient data only.
                 </p>
               </div>
             </div>
@@ -151,7 +151,7 @@ export function LoginPage() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="e.rostova@pacificsleep.org"
+                    placeholder="name@clinic.lk"
                     aria-invalid={Boolean(emailError)}
                     className={`w-full rounded border bg-light-surface-container-lowest dark:bg-dark-surface-container pl-10 pr-3.5 py-2.5 font-body text-body-md placeholder:text-light-on-surface-variant/60 focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none transition-colors duration-state-change ${
                       emailError
@@ -299,7 +299,7 @@ export function LoginPage() {
           <p className="text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Demo credentials:{' '}
             <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">
-              e.rostova@pacificsleep.org
+              demo@sleepguard.example
             </span>{' '}
             /{' '}
             <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">
