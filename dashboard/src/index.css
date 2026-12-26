@@ -26,7 +26,6 @@
 
 @media print {
   aside,
-  header,
   .no-print {
     display: none !important;
   }

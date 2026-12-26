@@ -8,7 +8,7 @@ import type { ClinicalReport } from '../types';
 export function ReportsPage() {
   const { patients, reports, addReport } = useApp();
   const [selectedPatientId, setSelectedPatientId] = useState(patients[0].id);
-  const [selectedFormat, setSelectedFormat] = useState<ClinicalReport['format']>('PDF Summary');
+  const [selectedFormat, setSelectedFormat] = useState<ClinicalReport['format']>('CSV summary');
   const [toast, setToast] = useState<string | null>(null);
 
   const handleGenerate = (e: React.FormEvent) => {
@@ -48,7 +48,7 @@ export function ReportsPage() {
         <div>
           <h1 className="font-headline text-headline-lg">Clinical Reports</h1>
           <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Generate, audit, and export overnight screening summaries and SGR v1 packages.
+            Generate and download screening summaries (CSV). For a PDF, use Print on the Night Analyses or patient page.
           </p>
         </div>
       </div>
@@ -85,9 +85,7 @@ export function ReportsPage() {
               onChange={(e) => setSelectedFormat(e.target.value as ClinicalReport['format'])}
               className="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3 py-2 font-body text-body-md"
             >
-              <option value="PDF Summary">PDF Summary</option>
-              <option value="SGR v1 JSON">SGR v1 JSON</option>
-              <option value="CSV Export">CSV Export</option>
+              <option value="CSV summary">CSV summary</option>
             </select>
           </label>
 
@@ -169,7 +167,7 @@ export function ReportsPage() {
                     <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                       download
                     </span>
-                    <span>Download</span>
+                    <span>Download CSV</span>
                   </button>
                 </td>
               </tr>

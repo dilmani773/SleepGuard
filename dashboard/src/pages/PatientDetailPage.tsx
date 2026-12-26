@@ -43,10 +43,11 @@ export function PatientDetailPage() {
       risk: patient.risk,
       ahi: patient.ahi,
       avgSpo2: patient.avgSpo2,
-      format: 'PDF Summary',
+      format: 'PDF (printed)',
       status: 'Ready',
     });
-    setToast(`Clinical summary PDF prepared for ${patient.name} (${patient.id}). Added to Reports.`);
+    setToast(`Print dialog opened for ${patient.name}: choose "Save as PDF". Added to Reports.`);
+    setTimeout(() => window.print(), 300);
   };
 
   const history = patient.ahiHistory;
@@ -112,7 +113,7 @@ export function PatientDetailPage() {
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
               download
             </span>
-            <span>Download report</span>
+            <span>Print / save PDF</span>
           </button>
         </div>
       </section>

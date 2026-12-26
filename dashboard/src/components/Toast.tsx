@@ -3,7 +3,7 @@ export function Toast({ message, onClose }: { message: string | null; onClose: (
   return (
     <div
       role="status"
-      className="rounded-md bg-light-primary text-light-on-primary px-4 py-3 flex items-center justify-between gap-3 shadow-md"
+      className="no-print rounded-md bg-light-primary text-light-on-primary px-4 py-3 flex items-center justify-between gap-3 shadow-md"
     >
       <div className="flex items-center gap-2">
         <span className="material-symbols-outlined text-title-md text-light-secondary-container" aria-hidden="true">

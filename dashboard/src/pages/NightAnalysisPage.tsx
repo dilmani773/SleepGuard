@@ -267,10 +267,11 @@ export function NightAnalysisPage() {
         risk,
         ahi: ahi ?? 0,
         avgSpo2: result?.spo2_mean ?? sgrSpo2Stats?.meanSpo2 ?? 0,
-        format: 'PDF Summary',
+        format: 'PDF (printed)',
         status: 'Ready',
       });
-      setToast(`Screening report exported for uploaded recording ${recId}.`);
+      setToast(`Print dialog opened for uploaded recording ${recId}: choose "Save as PDF".`);
+      setTimeout(() => window.print(), 300);
       return;
     }
     addReport({
@@ -280,10 +281,11 @@ export function NightAnalysisPage() {
       risk,
       ahi: ahi ?? 0,
       avgSpo2: patient.avgSpo2,
-      format: 'PDF Summary',
+      format: 'PDF (printed)',
       status: 'Ready',
     });
-    setToast(`Screening report exported for ${patient.name} (${patient.id}).`);
+    setToast(`Print dialog opened for ${patient.name} (${patient.id}): choose "Save as PDF".`);
+    setTimeout(() => window.print(), 300);
   };
 
   const sgrSpo2Stats = (() => {
@@ -367,7 +369,7 @@ export function NightAnalysisPage() {
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
               picture_as_pdf
             </span>
-            <span>Export report</span>
+            <span>Print / save PDF</span>
           </button>
         </div>
       </div>
@@ -387,7 +389,7 @@ export function NightAnalysisPage() {
       )}
 
       {!demoMode && (
-        <div className="rounded-md bg-light-secondary-container/40 border border-light-secondary/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="no-print rounded-md bg-light-secondary-container/40 border border-light-secondary/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
           <span className="font-body text-body-sm text-light-on-secondary-container">
             {sgrData && (
               <>

@@ -58,7 +58,8 @@ export interface ClinicalReport {
   risk: RiskLevel;
   ahi: number;
   avgSpo2: number;
-  format: 'PDF Summary' | 'SGR v1 JSON' | 'CSV Export';
+  // 'PDF (printed)': made with the browser's print dialog (Save as PDF); 'CSV summary': one-line table
+  format: 'PDF (printed)' | 'CSV summary';
   generatedAt: string;
   status: 'Ready' | 'Reviewed';
 }
