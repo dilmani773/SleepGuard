@@ -125,3 +125,24 @@ and `cv_device.py --profile` tests and trains with it.
 In Python (backend): `from sleepguard_ml.converters.device import from_device_csv`, then
 `analyze(from_device_csv(path), load_model(folder))`. Bench and device data are team members'
 own recordings, not NSRR data, but keep them in `data/` (git-ignored) anyway.
+
+## Fairness check and AHI prediction range (Dec 2026)
+
+Both are reporting steps: no model choice is made from the test sets.
+
+1. Prediction range, fitted on cross-validation only (out-of-fold predictions under the recorded
+   device noise), on the log scale so it is wider for high AHI (`sleepguard_ml/intervals.py`):
+
+       python scripts/fit_interval.py                                     # look
+       python scripts/fit_interval.py --write ../data/models/m1_device2   # save into meta.json
+
+   After that, results have `ahi_low` / `ahi_high` and the dashboard shows the range and a
+   "borderline" note when the range crosses the referral cutoff.
+
+2. Subgroups (race/ethnicity, sex, age, BMI) on the SHHS test split, MESA and both, clean and with
+   recorded device noise, with the same seeds as `final_eval_device.py`. Also coverage of the range:
+
+       python scripts/eval_subgroups.py --model ../data/models/m1_device2 --profile ../data/bench/device_noise.npz --confirm
+
+   Saves group summaries only (`subgroups_device2.json`, `fig5_subgroups_device2.png`). Check the
+   race and sex codes against the NSRR data dictionaries; the script prints the raw codes.

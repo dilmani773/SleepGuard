@@ -94,6 +94,10 @@ export interface AnalysisResult {
   ahi_est: number | null;
   severity: 'normal' | 'mild' | 'moderate' | 'severe' | 'insufficient_data';
   action: ScreeningAction;
+  refer_cutoff?: number | null;
+  ahi_low?: number | null; // prediction range (about ahi_range_level of nights fall inside)
+  ahi_high?: number | null;
+  ahi_range_level?: number | null;
   odi3?: number | null;
   spo2_mean?: number | null;
   spo2_min?: number | null;

@@ -89,6 +89,10 @@ class AnalysisResult(BaseModel):
     ahi_est: Optional[float]
     severity: Severity
     action: Action
+    refer_cutoff: Optional[float] = None  # predicted AHI at which this model refers
+    ahi_low: Optional[float] = None  # prediction range for the AHI (see intervals.py)
+    ahi_high: Optional[float] = None
+    ahi_range_level: Optional[float] = None  # e.g. 0.9 = about 90% of nights fall inside
     odi3: Optional[float] = None
     spo2_mean: Optional[float] = None
     spo2_min: Optional[float] = None

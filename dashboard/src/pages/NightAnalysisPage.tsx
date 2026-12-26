@@ -151,6 +151,11 @@ export function NightAnalysisPage() {
   const validHours = result ? result.valid_hours : patient.validHours;
   const odi3 = result ? result.odi3 ?? null : patient.odi;
   const modelVersion = result ? result.model_version : 'demo data';
+  const cutoff = result?.refer_cutoff ?? MODEL_REFER_CUTOFF;
+  const ahiLow = result?.ahi_low ?? null;
+  const ahiHigh = result?.ahi_high ?? null;
+  const hasRange = ahiLow != null && ahiHigh != null && risk !== 'Insufficient data';
+  const borderline = hasRange && ahiLow! < cutoff && ahiHigh! >= cutoff;
   const idMismatch = Boolean(sgrData && result && sgrData.recording_id !== result.recording_id);
 
   const startClockSec = sgrData
@@ -358,6 +363,14 @@ export function NightAnalysisPage() {
           <div>
             <span className={`${labelCls} block`}>Predicted AHI</span>
             <span className="font-mono text-mono-md tabular-nums">{ahi != null ? `${ahi.toFixed(1)} /h` : '-'}</span>
+            {hasRange && (
+              <span className="block font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                range {ahiLow!.toFixed(1)} to {ahiHigh!.toFixed(1)} ({Math.round((result?.ahi_range_level ?? 0.9) * 100)}%)
+              </span>
+            )}
+            {borderline && (
+              <span className="block font-label text-label-sm text-warning">borderline: range crosses {cutoff}</span>
+            )}
             {risk === 'Insufficient data' && ahi != null && (
               <span className="block font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 not valid: under 4 h
@@ -388,7 +401,7 @@ export function NightAnalysisPage() {
 
         <p className="lg:col-span-12 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant border-t border-light-outline-variant/40 dark:border-dark-outline-variant pt-3">
           Model <span className="font-mono text-mono-sm">{modelVersion}</span>. Refer for a sleep study when predicted AHI is
-          {' '}{MODEL_REFER_CUTOFF} or more. SleepGuard is a screening tool; a doctor reviews every result and PSG confirms the diagnosis.
+          {' '}{cutoff} or more. SleepGuard is a screening tool; a doctor reviews every result and PSG confirms the diagnosis.
           {result && result.quality.warnings.length > 0 && (
             <span className="block mt-1 text-warning">
               Signal quality ({Math.round(result.quality.valid_fraction * 100)}% valid): {result.quality.warnings.join('; ')}
