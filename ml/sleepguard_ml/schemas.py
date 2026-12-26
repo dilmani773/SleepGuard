@@ -82,6 +82,15 @@ class Quality(BaseModel):
     warnings: List[str] = []
 
 
+class Explanation(BaseModel):
+    """One night feature and how much it moved this night's AHI estimate (TreeSHAP on the night model)."""
+    feature: str
+    label: str
+    value: Optional[float] = None
+    unit: str = ""
+    effect: float  # contribution on the log(1 + AHI) scale: > 0 raises the estimate, < 0 lowers it
+
+
 class AnalysisResult(BaseModel):
     recording_id: str
     model_version: str
@@ -98,4 +107,5 @@ class AnalysisResult(BaseModel):
     spo2_min: Optional[float] = None
     t90_min: Optional[float] = None
     events: List[DetectedEvent] = []
+    explanation: List[Explanation] = []  # top features behind the AHI estimate (M1 only)
     quality: Quality

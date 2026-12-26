@@ -5,11 +5,11 @@ Student project for the AIconomy International AI Challenge 2026/27 (University 
 
 | Folder | What | Status |
 | --- | --- | --- |
-| `ml/` | `sleepguard_ml` package: SGR format, converters, baseline, metrics | Started |
-| `firmware/` | ESP32 firmware (PlatformIO) | Planned |
-| `app/` | Flutter phone app | Planned |
-| `backend/` | FastAPI backend | Planned |
-| `dashboard/` | React clinician dashboard | Planned |
+| `ml/` | `sleepguard_ml` package: SGR format, converters, M1 model, calibration, prediction range, explanation, evaluation scripts | Working |
+| `firmware/` | ESP32-C3 firmware (Arduino), BLE output of pulse, SpO2 and R | Working (0.2.1; 0.3.0 single sensor in testing) |
+| `backend/` | Local FastAPI server: device CSV in, recording + AI result out | Working (local only) |
+| `dashboard/` | React clinician dashboard | Working prototype (synthetic patient list) |
+| `app/` | Phone app | Planned |
 
 ## Data rule
 

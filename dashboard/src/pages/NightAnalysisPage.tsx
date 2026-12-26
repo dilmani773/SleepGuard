@@ -67,6 +67,8 @@ export function NightAnalysisPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const sgrInputRef = useRef<HTMLInputElement>(null);
   const resultInputRef = useRef<HTMLInputElement>(null);
+  const deviceInputRef = useRef<HTMLInputElement>(null);
+  const [analyzing, setAnalyzing] = useState(false);
 
   const initialId = searchParams.get('id') || patients[0].id;
   const [selectedPatientId, setSelectedPatientId] = useState(
@@ -90,6 +92,40 @@ export function NightAnalysisPage() {
     setNoteSaved(false);
   }, [patient.id, patient.notes]);
 
+  // A loaded AI result replaces the demo patient's note with a draft written from the result
+  useEffect(() => {
+    if (!result) {
+      setNotes(patient.notes);
+      return;
+    }
+    setNoteSaved(false);
+    if (result.severity === 'insufficient_data' || result.ahi_est == null) {
+      setNotes(
+        `Draft from AI result (please review): only ${result.valid_hours.toFixed(1)} h of valid signal; at least 4 h are needed. ` +
+          'No AHI estimate. Check the finger sensor and repeat the recording.',
+      );
+      return;
+    }
+    const range =
+      result.ahi_low != null && result.ahi_high != null ? ` (range ${result.ahi_low.toFixed(1)} to ${result.ahi_high.toFixed(1)})` : '';
+    const actionText: Record<ScreeningAction, string> = {
+      refer_sleep_lab: 'Refer for a sleep study (PSG).',
+      consider_referral: 'Consider referral if symptoms are strong.',
+      no_referral: 'Low risk on this night.',
+      repeat_recording: 'Repeat the recording.',
+    };
+    const top = result.explanation?.[0];
+    setNotes(
+      `Draft from AI result (please review): predicted AHI ${result.ahi_est.toFixed(1)}/h${range}, ${result.severity}. ` +
+        `${actionText[result.action]} ${result.events.length} detected events over ${result.valid_hours.toFixed(1)} valid hours` +
+        (result.spo2_mean != null ? `; mean SpO₂ ${result.spo2_mean.toFixed(1)}%` : '') +
+        (result.spo2_min != null ? `, lowest ${result.spo2_min}%` : '') +
+        '.' +
+        (top ? ` Main factor: ${top.label.toLowerCase()}${top.value != null ? ` (${top.value}${top.unit ? ' ' + top.unit : ''})` : ''}.` : ''),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result]);
+
   const handlePatientChange = (id: string) => {
     setSelectedPatientId(id);
     setSgrData(null);
@@ -103,8 +139,13 @@ export function NightAnalysisPage() {
   };
 
   const handleSaveNote = () => {
-    updatePatient(patient.id, { notes });
     setNoteSaved(true);
+    if (sgrData || result) {
+      // an uploaded recording is not linked to a patient record in this prototype
+      setToast('Note kept with this uploaded recording (not linked to a patient record).');
+      return;
+    }
+    updatePatient(patient.id, { notes });
     setToast('Clinical note saved to patient summary.');
   };
 
@@ -141,6 +182,33 @@ export function NightAnalysisPage() {
     }
     setResult(parsed);
     setToast(`Loaded AI result for ${parsed.recording_id} (model ${parsed.model_version}).`);
+  };
+
+  // Send a device CSV (or SGR JSON) to the local backend (backend/app.py), get recording + AI result back
+  const API_URL = (import.meta.env.VITE_API_URL as string | undefined) || 'http://127.0.0.1:8000';
+  const handleDeviceUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFileError(null);
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAnalyzing(true);
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      const resp = await fetch(`${API_URL}/analyze`, { method: 'POST', body });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        setFileError(`Backend could not analyze ${file.name}: ${data.detail ?? resp.statusText}`);
+        return;
+      }
+      setSgrData(data.recording as SgrRecording);
+      setResult(data.result as AnalysisResult);
+      setToast(`Analyzed ${file.name} with model ${data.result.model_version}.`);
+    } catch {
+      setFileError(`Backend not reachable at ${API_URL}. Start it with: cd backend; uvicorn app:app --host 127.0.0.1 --port 8000`);
+    } finally {
+      setAnalyzing(false);
+    }
   };
 
   // ---- What to show: loaded files first, synthetic demo data otherwise
@@ -190,13 +258,28 @@ export function NightAnalysisPage() {
   const MAX_ROWS = 15;
 
   const handleExportPdf = () => {
+    if (!demoMode) {
+      const recId = sgrData?.recording_id ?? result?.recording_id ?? 'uploaded';
+      addReport({
+        patientId: 'UPLOAD',
+        patientName: `Uploaded recording ${recId}`,
+        studyDate: sgrData ? sgrData.start_time.slice(0, 10) : new Date().toISOString().slice(0, 10),
+        risk,
+        ahi: ahi ?? 0,
+        avgSpo2: result?.spo2_mean ?? sgrSpo2Stats?.meanSpo2 ?? 0,
+        format: 'PDF Summary',
+        status: 'Ready',
+      });
+      setToast(`Screening report exported for uploaded recording ${recId}.`);
+      return;
+    }
     addReport({
       patientId: patient.id,
       patientName: patient.name,
       studyDate: RECORDING_DATES.find((d) => d.value === selectedDate)?.label.split(' (')[0] || patient.lastNight,
       risk,
       ahi: ahi ?? 0,
-      avgSpo2: result?.spo2_mean ?? patient.avgSpo2,
+      avgSpo2: patient.avgSpo2,
       format: 'PDF Summary',
       status: 'Ready',
     });
@@ -252,6 +335,18 @@ export function NightAnalysisPage() {
         <div className="flex flex-wrap items-center gap-2.5 no-print">
           <input ref={sgrInputRef} type="file" accept=".json,application/json" onChange={handleSgrUpload} className="hidden" />
           <input ref={resultInputRef} type="file" accept=".json,application/json" onChange={handleResultUpload} className="hidden" />
+          <input ref={deviceInputRef} type="file" accept=".csv,.json" onChange={handleDeviceUpload} className="hidden" />
+          <button
+            type="button"
+            onClick={() => deviceInputRef.current?.click()}
+            disabled={analyzing}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-90 disabled:opacity-60 transition-opacity"
+          >
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              monitor_heart
+            </span>
+            <span>{analyzing ? 'Analyzing…' : 'Analyze device night'}</span>
+          </button>
           <button type="button" onClick={() => sgrInputRef.current?.click()} className={btnCls}>
             <span className="material-symbols-outlined text-title-md text-light-secondary dark:text-dark-secondary" aria-hidden="true">
               upload_file
@@ -321,6 +416,7 @@ export function NightAnalysisPage() {
 
       {/* Patient & night selector + AI screening result */}
       <section className={`${cardCls} p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center`}>
+        {demoMode ? (
         <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <label className="flex flex-col gap-1">
             <span className={labelCls}>Patient</span>
@@ -351,7 +447,17 @@ export function NightAnalysisPage() {
             </select>
           </label>
         </div>
-
+        ) : (
+          <div className="lg:col-span-5 flex flex-col gap-1">
+            <span className={labelCls}>Uploaded recording</span>
+            <span className="font-mono text-mono-md">{sgrData?.recording_id ?? result?.recording_id}</span>
+            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {sgrData
+                ? `Started ${sgrData.start_time.slice(0, 10)} at ${sgrData.start_time.slice(11, 16)}, ${(sgrData.spo2.length / 60).toFixed(0)} min recorded`
+                : 'AI result only (no recording loaded)'}
+            </span>
+          </div>
+        )}
         <div className="lg:col-span-7 flex flex-wrap items-center justify-between lg:justify-end gap-x-6 gap-y-3 pt-2 lg:pt-0 border-t lg:border-t-0 border-light-outline-variant/40 dark:border-dark-outline-variant">
           <div className="flex flex-col">
             <span className={labelCls}>AI screening result</span>
@@ -409,6 +515,44 @@ export function NightAnalysisPage() {
           )}
         </p>
       </section>
+
+      {result?.explanation && result.explanation.length > 0 && risk !== 'Insufficient data' && (
+        <section className={`${cardCls} p-6 flex flex-col gap-3`}>
+          <header>
+            <h2 className="font-headline text-headline-sm">Why this estimate</h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              The night measures that moved the AI's AHI estimate most (SHAP values of the night model).
+            </p>
+          </header>
+          <ul className="flex flex-col gap-2">
+            {(() => {
+              const maxAbs = Math.max(...result.explanation.map((x) => Math.abs(x.effect)), 1e-6);
+              return result.explanation.map((x) => (
+                <li key={x.feature} className="grid grid-cols-12 items-center gap-3">
+                  <span className="col-span-5 font-body text-body-md">
+                    {x.label}
+                    {x.value != null && (
+                      <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {' '}({x.value}
+                        {x.unit ? ` ${x.unit}` : ''})
+                      </span>
+                    )}
+                  </span>
+                  <span className="col-span-5 h-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                    <span
+                      className={`block h-full ${x.effect > 0 ? 'bg-light-error' : 'bg-success'}`}
+                      style={{ width: `${(Math.abs(x.effect) / maxAbs) * 100}%` }}
+                    />
+                  </span>
+                  <span className={`col-span-2 font-label text-label-sm ${x.effect > 0 ? 'text-light-error' : 'text-success'}`}>
+                    {x.effect > 0 ? 'raises' : 'lowers'}
+                  </span>
+                </li>
+              ));
+            })()}
+          </ul>
+        </section>
+      )}
 
       {/* Detected event timeline (no sleep stages: oximetry cannot measure them) */}
       <section className={`${cardCls} p-6 flex flex-col gap-4`}>
@@ -561,7 +705,7 @@ export function NightAnalysisPage() {
             )}
             {shownEvents.length === 0 && (
               <p className="pt-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                No events to show. Load an AI result to see its events.
+                {result ? 'The AI found no breathing events in this recording.' : 'No events to show. Load an AI result to see its events.'}
               </p>
             )}
           </div>

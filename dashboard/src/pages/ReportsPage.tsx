@@ -138,12 +138,16 @@ export function ReportsPage() {
               <tr key={r.id} className="hover:bg-light-surface-container-low/70 dark:hover:bg-dark-surface-container transition-colors">
                 <td className="px-4 py-3.5 font-mono text-mono-sm">{r.id}</td>
                 <td className="px-4 py-3.5">
-                  <Link
-                    to={`/patients/${r.patientId}`}
-                    className="font-title text-title-md hover:text-light-secondary dark:hover:text-dark-secondary"
-                  >
-                    {r.patientName}
-                  </Link>
+                  {r.patientId === 'UPLOAD' ? (
+                    <span className="font-title text-title-md">{r.patientName}</span>
+                  ) : (
+                    <Link
+                      to={`/patients/${r.patientId}`}
+                      className="font-title text-title-md hover:text-light-secondary dark:hover:text-dark-secondary"
+                    >
+                      {r.patientName}
+                    </Link>
+                  )}
                   <span className="block font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {r.patientId}
                   </span>
