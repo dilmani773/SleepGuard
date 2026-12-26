@@ -1,0 +1,88 @@
+{
+  "recording_id": "synthetic-normal-e0d9b707",
+  "model_version": "sg-m0-0.1.0",
+  "valid_hours": 6.98,
+  "ahi_est": 2.0,
+  "severity": "normal",
+  "action": "no_referral",
+  "odi3": 2.0,
+  "spo2_mean": 96.5,
+  "spo2_min": 86.0,
+  "t90_min": 0.4,
+  "events": [
+    {
+      "start": 490,
+      "end": 506,
+      "prob": 1.0
+    },
+    {
+      "start": 2223,
+      "end": 2258,
+      "prob": 1.0
+    },
+    {
+      "start": 5491,
+      "end": 5510,
+      "prob": 1.0
+    },
+    {
+      "start": 6668,
+      "end": 6683,
+      "prob": 1.0
+    },
+    {
+      "start": 8073,
+      "end": 8094,
+      "prob": 1.0
+    },
+    {
+      "start": 8681,
+      "end": 8692,
+      "prob": 1.0
+    },
+    {
+      "start": 8749,
+      "end": 8763,
+      "prob": 1.0
+    },
+    {
+      "start": 11310,
+      "end": 11337,
+      "prob": 1.0
+    },
+    {
+      "start": 12663,
+      "end": 12678,
+      "prob": 1.0
+    },
+    {
+      "start": 13090,
+      "end": 13119,
+      "prob": 1.0
+    },
+    {
+      "start": 16554,
+      "end": 16582,
+      "prob": 1.0
+    },
+    {
+      "start": 19527,
+      "end": 19541,
+      "prob": 1.0
+    },
+    {
+      "start": 23314,
+      "end": 23339,
+      "prob": 1.0
+    },
+    {
+      "start": 23750,
+      "end": 23779,
+      "prob": 1.0
+    }
+  ],
+  "quality": {
+    "valid_fraction": 0.998,
+    "warnings": []
+  }
+}

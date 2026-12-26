@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { RiskBadge } from '../components/Badges';
+import { ActionBadge, RiskBadge } from '../components/Badges';
 import { Toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
+import { MODEL_REFER_CUTOFF } from '../mock/mockData';
 import type { RiskLevel } from '../types';
 
 export function PatientDetailPage() {
@@ -82,12 +83,12 @@ export function PatientDetailPage() {
           <div className="flex flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-headline text-headline-lg">{patient.name}</h1>
-              <RiskBadge risk={patient.risk} suffix="SGR" />
+              <RiskBadge risk={patient.risk} />
+              <ActionBadge action={patient.action} />
             </div>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               <span className="font-mono text-mono-sm">{patient.id}</span> • Age {patient.age} • {patient.sex} • Sensor{' '}
-              <span className="font-mono text-mono-sm">{patient.sensorSerial}</span> • CPAP Adherence:{' '}
-              {patient.cpapAdherence}%
+              <span className="font-mono text-mono-sm">{patient.sensorSerial}</span>
             </p>
           </div>
         </div>
@@ -120,15 +121,17 @@ export function PatientDetailPage() {
       <section aria-label="Overnight physiological metrics" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         <article className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-md p-4 shadow-sm flex flex-col gap-1">
           <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Sleep score
+            Predicted AHI
           </span>
-          <span className="font-headline text-headline-lg tabular-nums">{patient.score}</span>
           <span
-            className={`font-body text-body-sm ${
-              patient.score < patient.baselineScore ? 'text-light-error dark:text-dark-error' : 'text-success'
+            className={`font-headline text-headline-lg tabular-nums ${
+              patient.action === 'refer_sleep_lab' ? 'text-light-error dark:text-dark-error' : ''
             }`}
           >
-            {patient.score < patient.baselineScore ? 'Below' : 'Above'} baseline ({patient.baselineScore})
+            {patient.risk === 'Insufficient data' ? '-' : patient.ahi.toFixed(1)}
+          </span>
+          <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            events / h (refer at ≥ {MODEL_REFER_CUTOFF})
           </span>
         </article>
 
@@ -160,21 +163,21 @@ export function PatientDetailPage() {
 
         <article className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-md p-4 shadow-sm flex flex-col gap-1">
           <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Respiratory events
+            Detected events
           </span>
           <span className="font-headline text-headline-lg tabular-nums">{patient.eventsCount}</span>
           <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Apneas + hypopneas
+            oxygen-drop events (model)
           </span>
         </article>
 
         <article className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-md p-4 shadow-sm flex flex-col gap-1 col-span-2 sm:col-span-1">
           <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Sleep duration
+            Valid recording
           </span>
-          <span className="font-headline text-headline-lg tabular-nums">{patient.duration}</span>
+          <span className="font-headline text-headline-lg tabular-nums">{patient.validHours.toFixed(1)} h</span>
           <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            {patient.sleepWindow}
+            {patient.recordingWindow}
           </span>
         </article>
       </section>
@@ -184,9 +187,9 @@ export function PatientDetailPage() {
         <article className="lg:col-span-7 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-md p-6 shadow-sm flex flex-col gap-4">
           <header className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="font-headline text-headline-sm">7-night AHI &amp; severity trend</h2>
+              <h2 className="font-headline text-headline-sm">Predicted AHI by night</h2>
               <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Apnea-Hypopnea Index (events/hr) with clinical severity bands
+                Predicted apnea-hypopnea index (events/h) with severity bands. Screening estimate, not a PSG result.
               </p>
             </div>
             <Link
@@ -234,19 +237,19 @@ export function PatientDetailPage() {
           <header>
             <h2 className="font-headline text-headline-sm">Night history timeline</h2>
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Select a study to inspect full polysomnography
+              Select a night to inspect its oximetry and detected events
             </p>
           </header>
 
           <div className="flex flex-col gap-3">
             {[
-              { dateLabel: 'Dec 25, 2026', dateParam: '2026-12-25', ahi: patient.ahi, spo2: patient.avgSpo2, dur: patient.duration, risk: patient.risk },
+              { dateLabel: 'Dec 25, 2026', dateParam: '2026-12-25', ahi: patient.ahi, spo2: patient.avgSpo2, dur: `${patient.validHours.toFixed(1)} h`, risk: patient.risk },
               {
                 dateLabel: 'Dec 24, 2026',
                 dateParam: '2026-12-24',
                 ahi: Math.max(0.8, Number((patient.ahi - 2.4).toFixed(1))),
                 spo2: Math.min(99, Number((patient.avgSpo2 + 0.9).toFixed(1))),
-                dur: '6h 42m',
+                dur: '6.7 h',
                 risk: patient.risk,
               },
               {
@@ -254,7 +257,7 @@ export function PatientDetailPage() {
                 dateParam: '2026-12-23',
                 ahi: Math.max(0.6, Number((patient.ahi - 5.2).toFixed(1))),
                 spo2: Math.min(99, Number((patient.avgSpo2 + 1.8).toFixed(1))),
-                dur: '7h 05m',
+                dur: '7.1 h',
                 risk: patient.risk === 'Severe' ? ('Moderate' as RiskLevel) : patient.risk,
               },
             ].map((night) => (
@@ -298,11 +301,14 @@ export function PatientDetailPage() {
               Follow-up plan
             </span>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {patient.risk === 'Severe'
-                ? 'Schedule tele-respiratory check-in within 48 hours to inspect mask seal leak rate and confirm titration adjustment.'
-                : patient.risk === 'Moderate'
-                  ? 'Continue overnight monitoring and review positional therapy adherence at next 14-day checkpoint.'
-                  : 'Routine 30-day telemetry check-in. No immediate clinical escalation required.'}
+              {patient.action === 'refer_sleep_lab'
+                ? 'Predicted AHI is at or above the referral cutoff. Refer for a sleep study (PSG) to confirm.'
+                : patient.action === 'consider_referral'
+                  ? 'Predicted AHI is in the mild range. Consider referral if symptoms (snoring, daytime sleepiness) are strong.'
+                  : patient.action === 'repeat_recording'
+                    ? 'Too little valid signal for a result. Check finger sensor placement and repeat the recording.'
+                    : 'Low risk on this night. Reassess if symptoms continue.'}
+              {' '}A doctor makes the final decision; SleepGuard is a screening tool.
             </p>
           </div>
         </div>
@@ -343,7 +349,7 @@ export function PatientDetailPage() {
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="font-label text-label-md">SGR severity override</span>
+                <span className="font-label text-label-md">Severity override (clinician)</span>
                 <select
                   value={editRisk}
                   onChange={(e) => setEditRisk(e.target.value as RiskLevel)}
@@ -353,6 +359,7 @@ export function PatientDetailPage() {
                   <option value="Mild">Mild</option>
                   <option value="Moderate">Moderate</option>
                   <option value="Severe">Severe</option>
+                  <option value="Insufficient data">Insufficient data</option>
                 </select>
               </label>
               <footer className="flex justify-end gap-3 pt-2">

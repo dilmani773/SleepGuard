@@ -148,7 +148,7 @@ export function Layout() {
           <div className="rounded bg-light-primary-container/80 px-3 py-2.5 flex items-center gap-2.5">
             <span className="w-2 h-2 rounded-full bg-light-secondary-container shrink-0" aria-hidden="true" />
             <span className="font-body text-body-sm text-light-on-primary-container">
-              112 sensors streaming
+              Synthetic demo data
             </span>
           </div>
           <button
