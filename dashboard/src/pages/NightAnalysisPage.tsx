@@ -358,6 +358,11 @@ export function NightAnalysisPage() {
           <div>
             <span className={`${labelCls} block`}>Predicted AHI</span>
             <span className="font-mono text-mono-md tabular-nums">{ahi != null ? `${ahi.toFixed(1)} /h` : '-'}</span>
+            {risk === 'Insufficient data' && ahi != null && (
+              <span className="block font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                not valid: under 4 h
+              </span>
+            )}
           </div>
           <div>
             <span className={`${labelCls} block`}>Valid hours</span>
