@@ -16,6 +16,9 @@ show the format only, not the accuracy of the real model (`sg-m1-0.5.0`, M1-devi
 | `ahi_est` | number or null | Predicted AHI (events/h of recording). null when no valid data. |
 | `severity` | `normal` / `mild` / `moderate` / `severe` / `insufficient_data` | From `ahi_est` with cutoffs 5, 15, 30. |
 | `action` | `no_referral` / `consider_referral` / `refer_sleep_lab` / `repeat_recording` | Refer when `ahi_est` is at or above the model's referral cutoff (12.5 for `sg-m1-0.5.0`). |
+| `refer_cutoff` | number or null | The model's referral cutoff (12.5 for `sg-m1-0.5.0`). |
+| `ahi_low`, `ahi_high` | number or null | Prediction range for the AHI, when the model has one (`fit_interval.py`). About `ahi_range_level` of nights have their true AHI inside it. A range that crosses `refer_cutoff` is "borderline". |
+| `ahi_range_level` | number or null | e.g. 0.9. |
 | `odi3` | number or null | Oxygen desaturation index, 3% drops per hour. |
 | `spo2_mean`, `spo2_min` | number or null | Mean and lowest SpO2 (%). |
 | `t90_min` | number or null | Minutes with SpO2 below 90%. |

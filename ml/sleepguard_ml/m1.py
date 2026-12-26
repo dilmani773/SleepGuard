@@ -9,13 +9,14 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Sequence
+from typing import List, Optional, Sequence
 
 import numpy as np
 import pandas as pd
 
 from .features import WIN, night_features, window_features, window_labels
 from .io import to_arrays
+from .intervals import ahi_range
 from .preprocess import clean, valid_hours
 from .schemas import AnalysisResult, DetectedEvent, Quality, Recording
 from .summary import action_from_severity, gap_warnings, severity_from_ahi, spo2_stats
@@ -79,6 +80,9 @@ class M1Model:
     calib: tuple = (1.0, 0.0)  # AHI = a * raw + b, fitted on out-of-fold night predictions
     prefilter: int = 0  # seconds of rolling median applied to SpO2 before features (0 = none)
     refer_cutoff: float = 12.0  # predicted AHI at which to refer; each model gets its own, chosen by CV
+    interval_q: Optional[float] = None  # log-scale half width of the AHI range (fit_interval.py, from CV)
+    interval_level: float = 0.9
+    interval_scale: str = "log"
 
     def save(self, folder) -> None:
         f = Path(folder)
@@ -89,7 +93,9 @@ class M1Model:
             "window_cols": self.window_cols, "night_cols": self.night_cols,
             "threshold": self.threshold, "version": self.version,
             "calib": list(self.calib), "prefilter": self.prefilter,
-            "refer_cutoff": self.refer_cutoff}, indent=2))
+            "refer_cutoff": self.refer_cutoff,
+            "interval_q": self.interval_q, "interval_level": self.interval_level,
+            "interval_scale": self.interval_scale}, indent=2))
 
     @classmethod
     def load(cls, folder) -> "M1Model":
@@ -101,7 +107,9 @@ class M1Model:
         nm.load_model(str(f / "night.json"))
         return cls(wm, nm, meta["window_cols"], meta["night_cols"], meta["threshold"], meta["version"],
                    tuple(meta.get("calib", (1.0, 0.0))), int(meta.get("prefilter", 0)),
-                   float(meta.get("refer_cutoff", 12.0)))
+                   float(meta.get("refer_cutoff", 12.0)),
+                   meta.get("interval_q"), float(meta.get("interval_level", 0.9)),
+                   meta.get("interval_scale", "log"))
 
 
 def train_m1(recs: Sequence[Recording], n_folds: int = 5, seed: int = 0, verbose: bool = True,
@@ -195,10 +203,16 @@ def analyze_m1(rec: Recording, model: M1Model, calibrated: bool = True) -> Analy
         ahi = max(ahi, 0.0)
     sev = severity_from_ahi(ahi, vh)
     ev = merged_events(wf["start"].to_numpy(), prob, model.threshold)
+    lo = hi = None
+    if ahi is not None and model.interval_q is not None:
+        lo, hi = ahi_range(ahi, model.interval_q, model.interval_scale)
     return AnalysisResult(
         recording_id=rec.recording_id, model_version=model.version,
         valid_hours=round(vh, 2), ahi_est=None if ahi is None else round(ahi, 1),
         severity=sev, action=action_from_severity(sev, ahi, model.refer_cutoff),
+        refer_cutoff=model.refer_cutoff,
+        ahi_low=None if lo is None else round(lo, 1), ahi_high=None if hi is None else round(hi, 1),
+        ahi_range_level=model.interval_level if lo is not None else None,
         odi3=round(float(row["odi3"].iloc[0]), 1) if "odi3" in row else None,
         events=[DetectedEvent(start=s, end=e, prob=round(p, 3)) for s, e, p in ev],
         quality=Quality(valid_fraction=round(float(np.isfinite(spo2).mean()) if spo2.size else 0.0, 3),
