@@ -5,6 +5,7 @@ import { Toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
 import { MODEL_REFER_CUTOFF } from '../mock/mockData';
 import type { RiskLevel } from '../types';
+import { downloadReportPdf } from '../utils/exportReport';
 
 export function PatientDetailPage() {
   const { id: paramId } = useParams();
@@ -36,7 +37,7 @@ export function PatientDetailPage() {
   };
 
   const handleDownloadReport = () => {
-    addReport({
+    const created = addReport({
       patientId: patient.id,
       patientName: patient.name,
       studyDate: patient.lastNight,
@@ -46,7 +47,24 @@ export function PatientDetailPage() {
       format: 'PDF Summary',
       status: 'Ready',
     });
-    setToast(`Clinical summary PDF prepared for ${patient.name} (${patient.id}). Added to Reports.`);
+    const filename = downloadReportPdf({
+      reportId: created.id,
+      patient,
+      studyDate: patient.lastNight,
+      risk: patient.risk,
+      action: patient.action,
+      ahi: patient.risk === 'Insufficient data' ? null : patient.ahi,
+      validHours: patient.validHours,
+      avgSpo2: patient.avgSpo2,
+      nadirSpo2: patient.nadirSpo2,
+      odi3: patient.odi,
+      meanHr: patient.meanHr,
+      eventsCount: patient.eventsCount,
+      notes: patient.notes,
+      settings,
+      generatedAt: created.generatedAt,
+    });
+    setToast(`Downloaded ${filename} and added to Reports.`);
   };
 
   const history = patient.ahiHistory;

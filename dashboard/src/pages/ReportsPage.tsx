@@ -3,13 +3,82 @@ import { Link } from 'react-router-dom';
 import { RiskBadge } from '../components/Badges';
 import { Toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
-import type { ClinicalReport } from '../types';
+import type { ClinicalReport, Patient } from '../types';
+import {
+  downloadReportCsv,
+  downloadReportJson,
+  downloadReportPdf,
+} from '../utils/exportReport';
+
+function buildFallbackPatient(report: ClinicalReport): Patient {
+  return {
+    id: report.patientId,
+    name: report.patientName,
+    initials: report.patientName.slice(0, 2).toUpperCase(),
+    age: 0,
+    sex: 'Female',
+    sensorSerial: 'N/A',
+    risk: report.risk,
+    action:
+      report.risk === 'Insufficient data'
+        ? 'repeat_recording'
+        : report.ahi >= 12.5
+          ? 'refer_sleep_lab'
+          : report.risk === 'Mild'
+            ? 'consider_referral'
+            : 'no_referral',
+    lastNight: report.studyDate,
+    lastNightTime: report.generatedAt,
+    status: 'Active',
+    avgSpo2: report.avgSpo2,
+    nadirSpo2: Math.max(70, Math.round(report.avgSpo2 - 6)),
+    odi: report.ahi,
+    ahi: report.ahi,
+    eventsCount: 0,
+    validHours: report.risk === 'Insufficient data' ? 0 : 6.5,
+    recordingWindow: '-',
+    meanHr: 0,
+    ahiHistory: [],
+    notes: 'Report exported from SleepGuard Clinical Reports table.',
+  };
+}
 
 export function ReportsPage() {
-  const { patients, reports, addReport } = useApp();
+  const { patients, reports, addReport, settings } = useApp();
   const [selectedPatientId, setSelectedPatientId] = useState(patients[0].id);
   const [selectedFormat, setSelectedFormat] = useState<ClinicalReport['format']>('PDF Summary');
   const [toast, setToast] = useState<string | null>(null);
+
+  const handleDownload = (report: ClinicalReport, overridePatient?: Patient) => {
+    const patient = overridePatient || patients.find((p) => p.id === report.patientId);
+    let filename: string;
+    if (report.format === 'PDF Summary') {
+      const pt = patient || buildFallbackPatient(report);
+      filename = downloadReportPdf({
+        reportId: report.id,
+        patient: pt,
+        studyDate: report.studyDate,
+        risk: report.risk,
+        action: pt.action,
+        ahi: report.risk === 'Insufficient data' ? null : report.ahi,
+        validHours: pt.validHours,
+        avgSpo2: report.avgSpo2,
+        nadirSpo2: pt.nadirSpo2,
+        odi3: pt.odi,
+        meanHr: pt.meanHr || null,
+        eventsCount: pt.eventsCount,
+        notes: pt.notes,
+        settings,
+        generatedAt: report.generatedAt,
+      });
+    } else if (report.format === 'SGR v1 JSON') {
+      filename = downloadReportJson(report, patient);
+    } else {
+      filename = downloadReportCsv(report);
+    }
+    setToast(`Downloaded ${filename}`);
+    return filename;
+  };
 
   const handleGenerate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,22 +93,8 @@ export function ReportsPage() {
       format: selectedFormat,
       status: 'Ready',
     });
-    setToast(`Generated ${created.format} (${created.id}) for ${pt.name}.`);
-  };
-
-  const handleDownloadCsv = (report: ClinicalReport) => {
-    const csv = [
-      'ReportID,PatientID,PatientName,StudyDate,Severity,AHI,AvgSpO2,Format',
-      `${report.id},${report.patientId},"${report.patientName}","${report.studyDate}",${report.risk},${report.ahi},${report.avgSpo2},"${report.format}"`,
-    ].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${report.id}-${report.patientId}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setToast(`Downloaded ${report.id}-${report.patientId}.csv`);
+    const filename = handleDownload(created, pt);
+    setToast(`Generated ${created.format} (${created.id}) and downloaded ${filename}.`);
   };
 
   return (
@@ -159,13 +214,19 @@ export function ReportsPage() {
                 <td className="px-4 py-3.5 text-right">
                   <button
                     type="button"
-                    onClick={() => handleDownloadCsv(r)}
+                    onClick={() => handleDownload(r)}
                     className="inline-flex items-center gap-1 font-label text-label-md text-light-secondary dark:text-dark-secondary hover:underline"
                   >
                     <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                      download
+                      {r.format === 'PDF Summary' ? 'picture_as_pdf' : 'download'}
                     </span>
-                    <span>Download</span>
+                    <span>
+                      {r.format === 'PDF Summary'
+                        ? 'Download PDF'
+                        : r.format === 'SGR v1 JSON'
+                          ? 'Download JSON'
+                          : 'Download CSV'}
+                    </span>
                   </button>
                 </td>
               </tr>
