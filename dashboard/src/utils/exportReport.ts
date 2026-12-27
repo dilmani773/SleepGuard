@@ -111,7 +111,8 @@ export function downloadReportPdf(payload: PdfReportPayload): string {
   doc.setFontSize(9.5);
   doc.setTextColor(24, 28, 30);
   doc.text(pdfSafe(`Name: ${payload.patient.name} (${payload.patient.id})`), margin + 4, y + 12.5);
-  doc.text(pdfSafe(`Age / Sex: ${payload.patient.age} / ${payload.patient.sex}`), margin + 4, y + 18);
+  const ageSex = payload.patient.age > 0 ? `${payload.patient.age} / ${payload.patient.sex}` : 'N/A';
+  doc.text(pdfSafe(`Age / Sex: ${ageSex}`), margin + 4, y + 18);
   doc.text(pdfSafe(`Sensor: ${payload.patient.sensorSerial}`), margin + 4, y + 23.5);
 
   doc.text(pdfSafe(`Study Date: ${payload.studyDate}`), margin + contentW / 2 + 4, y + 12.5);
