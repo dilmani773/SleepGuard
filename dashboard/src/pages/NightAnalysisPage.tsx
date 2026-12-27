@@ -95,6 +95,8 @@ export function NightAnalysisPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const sgrInputRef = useRef<HTMLInputElement>(null);
   const resultInputRef = useRef<HTMLInputElement>(null);
+  const deviceInputRef = useRef<HTMLInputElement>(null);
+  const [analyzing, setAnalyzing] = useState(false);
 
   const initialId = searchParams.get('id') || patients[0].id;
   const [selectedPatientId, setSelectedPatientId] = useState(
@@ -241,6 +243,39 @@ export function NightAnalysisPage() {
       setToast(`Loaded AI result for ${parsed.recording_id} (model ${parsed.model_version}).`);
     } catch {
       setFileError('Could not read this AI result file as JSON.');
+    }
+  };
+
+  // Send a device CSV (or SGR JSON) to the local backend (backend/app.py). It calibrates SpO2 from R,
+  // runs the SleepGuard model and returns the recording + AI result (with range and explanation).
+  const API_URL = (import.meta.env.VITE_API_URL as string | undefined) || 'http://127.0.0.1:8000';
+  const handleDeviceAnalyze = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFileError(null);
+    setCsvWarnings([]);
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAnalyzing(true);
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      const resp = await fetch(`${API_URL}/analyze`, { method: 'POST', body });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        setFileError(`Backend could not analyze ${file.name}: ${data.detail ?? resp.statusText}`);
+        return;
+      }
+      setSgrData(data.recording as SgrRecording);
+      setUploadedSensor(
+        file.name.toLowerCase().endsWith('.csv') ? 'sleepguard_clip, SpO2 calibrated' : (data.recording?.source?.type ?? 'sgr_json'),
+      );
+      setResult(data.result as AnalysisResult);
+      setEventFilter('all');
+      setToast(`Analyzed ${file.name} with model ${data.result.model_version}.`);
+    } catch {
+      setFileError(`Backend not reachable at ${API_URL}. Start it with: cd backend; uvicorn app:app --host 127.0.0.1 --port 8000`);
+    } finally {
+      setAnalyzing(false);
     }
   };
 
@@ -423,6 +458,7 @@ export function NightAnalysisPage() {
       modelVersion,
       qualityWarnings: combinedWarnings,
       validFraction: result?.quality.valid_fraction ?? recordingStats?.validFraction ?? null,
+      explanation: result?.explanation,
       notes,
       settings,
       generatedAt: created.generatedAt,
@@ -511,6 +547,19 @@ export function NightAnalysisPage() {
             onChange={handleResultUpload}
             className="hidden"
           />
+          <input ref={deviceInputRef} type="file" accept=".csv,.json" onChange={handleDeviceAnalyze} className="hidden" />
+          <button
+            type="button"
+            onClick={() => deviceInputRef.current?.click()}
+            disabled={analyzing}
+            title="Calibrated SpO2 and the AI result, from the local backend"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-90 disabled:opacity-60 transition-opacity"
+          >
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              monitor_heart
+            </span>
+            <span>{analyzing ? 'Analyzing…' : 'Analyze device night (AI)'}</span>
+          </button>
           <button type="button" onClick={() => sgrInputRef.current?.click()} className={btnCls}>
             <span className="material-symbols-outlined text-title-md text-light-secondary dark:text-dark-secondary" aria-hidden="true">
               upload_file
@@ -692,6 +741,44 @@ export function NightAnalysisPage() {
           )}
         </p>
       </section>
+
+      {result?.explanation && result.explanation.length > 0 && risk !== 'Insufficient data' && (
+        <section className={`${cardCls} p-6 flex flex-col gap-3`}>
+          <div>
+            <h2 className="font-headline text-headline-sm">Why this estimate</h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              The night measures that moved the AI's AHI estimate most (SHAP values of the night model).
+            </p>
+          </div>
+          <ul className="flex flex-col gap-2">
+            {(() => {
+              const maxAbs = Math.max(...result.explanation.map((x) => Math.abs(x.effect)), 1e-6);
+              return result.explanation.map((x) => (
+                <li key={x.feature} className="grid grid-cols-12 items-center gap-3">
+                  <span className="col-span-5 font-body text-body-md">
+                    {x.label}
+                    {x.value != null && (
+                      <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {' '}({x.value}
+                        {x.unit ? ` ${x.unit}` : ''})
+                      </span>
+                    )}
+                  </span>
+                  <span className="col-span-5 h-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                    <span
+                      className={`block h-full ${x.effect > 0 ? 'bg-light-error' : 'bg-success'}`}
+                      style={{ width: `${(Math.abs(x.effect) / maxAbs) * 100}%` }}
+                    />
+                  </span>
+                  <span className={`col-span-2 font-label text-label-sm ${x.effect > 0 ? 'text-light-error' : 'text-success'}`}>
+                    {x.effect > 0 ? 'raises' : 'lowers'}
+                  </span>
+                </li>
+              ));
+            })()}
+          </ul>
+        </section>
+      )}
 
       {/* Detected event timeline */}
       <section className={`${cardCls} p-6 flex flex-col gap-4`}>
