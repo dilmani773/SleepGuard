@@ -23,6 +23,7 @@ show the format only, not the accuracy of the real model (`sg-m1-0.5.0`, M1-devi
 | `spo2_mean`, `spo2_min` | number or null | Mean and lowest SpO2 (%). |
 | `t90_min` | number or null | Minutes with SpO2 below 90%. |
 | `events` | list of `{start, end, prob}` | Detected events. `start`/`end` are seconds from the SGR `start_time`; `prob` is the model's event probability (1.0 for the baseline). |
+| `explanation` | list of `{feature, label, value, unit, effect}` | Top 4 night measures behind the AHI estimate (TreeSHAP on the night model, M1 only). `effect` is on the log(1 + AHI) scale: above 0 raises the estimate, below 0 lowers it. |
 | `quality.valid_fraction` | number | Share of seconds with valid SpO2 (0 to 1). |
 | `quality.warnings` | list of string | e.g. `low signal 04:19 to 04:31` (clock time). |
 

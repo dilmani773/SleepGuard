@@ -32,6 +32,7 @@ export interface PdfReportPayload {
   modelVersion?: string;
   qualityWarnings?: string[];
   validFraction?: number | null;
+  explanation?: { label: string; value: number | null; unit: string; effect: number }[];
   notes: string;
   settings: AppSettings;
   generatedAt?: string;
@@ -233,6 +234,24 @@ export function downloadReportPdf(payload: PdfReportPayload): string {
     doc.setFontSize(8.5);
     doc.text(lines, margin + 4, y + 6);
     y += boxH + 6;
+  }
+
+  // ---- Why this estimate (SHAP) ----
+  if (payload.explanation && payload.explanation.length > 0 && payload.risk !== 'Insufficient data') {
+    doc.setTextColor(0, 39, 71);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text('Why this estimate (main factors)', margin, y);
+    y += 5;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    payload.explanation.forEach((x) => {
+      const val = x.value != null ? ` (${x.value}${x.unit ? ` ${x.unit}` : ''})` : '';
+      doc.setTextColor(x.effect > 0 ? 186 : 15, x.effect > 0 ? 26 : 118, x.effect > 0 ? 26 : 110);
+      doc.text(pdfSafe(`${x.effect > 0 ? 'Raises' : 'Lowers'}:  ${x.label}${val}`), margin + 3, y);
+      y += 5;
+    });
+    y += 3;
   }
 
   // ---- Detected Events Table (if available) ----

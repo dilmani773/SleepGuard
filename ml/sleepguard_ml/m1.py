@@ -18,7 +18,7 @@ from .features import WIN, night_features, window_features, window_labels
 from .io import to_arrays
 from .intervals import ahi_range
 from .preprocess import clean, valid_hours
-from .schemas import AnalysisResult, DetectedEvent, Quality, Recording
+from .schemas import AnalysisResult, DetectedEvent, Explanation, Quality, Recording
 from .summary import action_from_severity, gap_warnings, severity_from_ahi, spo2_stats
 
 WINDOW_PARAMS = dict(n_estimators=400, max_depth=5, learning_rate=0.05, subsample=0.8,
@@ -67,6 +67,38 @@ def stage2_row(spo2, hr, wf: pd.DataFrame, prob: np.ndarray, thr: float) -> dict
     row["frac_pos"] = float((prob[ok] >= thr).mean()) if ok.any() else 0.0
     row["ev_rate"] = len(merged_events(wf["start"].to_numpy(), prob, thr)) / max(vh, 1e-6)
     return row
+
+
+# Plain names for the night features, for the doctor's report. (label, unit, scale for display)
+FEATURE_LABELS = {
+    "odi3": ("Oxygen drops of 3% or more", "/h", 1), "odi4": ("Oxygen drops of 4% or more", "/h", 1),
+    "odi25": ("Oxygen drops of 2.5% or more", "/h", 1), "hb": ("Hypoxic burden", "%min/h", 1),
+    "t90_frac": ("Time with SpO2 below 90%", "%", 100), "spo2_mean": ("Mean SpO2", "%", 1),
+    "spo2_p5": ("Low SpO2 level (5th percentile)", "%", 1), "delta_index": ("SpO2 variability", "", 1),
+    "hr_mean": ("Mean pulse", "bpm", 1), "hr_std": ("Pulse variability", "bpm", 1),
+    "spo2_jitter": ("Signal noise", "%", 1), "valid_h": ("Valid recording time", "h", 1),
+    "prob_mean": ("Mean AI event probability", "", 1), "prob_sum_h": ("AI event score per hour", "/h", 1),
+    "frac_pos": ("Share of minutes with an AI-detected event", "%", 100),
+    "ev_rate": ("AI-detected events", "/h", 1),
+}
+
+
+def explain_night(model: "M1Model", row: pd.DataFrame, top: int = 4) -> List[Explanation]:
+    """TreeSHAP contributions of the night features (xgboost pred_contribs), largest first."""
+    try:
+        import xgboost as xgb
+        contrib = model.night_model.get_booster().predict(xgb.DMatrix(row), pred_contribs=True)[0][:-1]
+    except Exception:
+        return []
+    order = np.argsort(-np.abs(contrib))[:top]
+    out = []
+    for i in order:
+        name = model.night_cols[i]
+        label, unit, k = FEATURE_LABELS.get(name, (name, "", 1))
+        v = row.iloc[0, i]
+        out.append(Explanation(feature=name, label=label, unit=unit, effect=round(float(contrib[i]), 3),
+                               value=None if pd.isna(v) else round(float(v) * k, 2)))
+    return out
 
 
 @dataclass
@@ -215,6 +247,7 @@ def analyze_m1(rec: Recording, model: M1Model, calibrated: bool = True) -> Analy
         ahi_range_level=model.interval_level if lo is not None else None,
         odi3=round(float(row["odi3"].iloc[0]), 1) if "odi3" in row else None,
         events=[DetectedEvent(start=s, end=e, prob=round(p, 3)) for s, e, p in ev],
+        explanation=explain_night(model, row) if ahi is not None else [],
         quality=Quality(valid_fraction=round(float(np.isfinite(spo2).mean()) if spo2.size else 0.0, 3),
                         warnings=gap_warnings(spo2, rec.start_time)),
         **spo2_stats(spo2),

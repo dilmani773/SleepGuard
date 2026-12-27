@@ -103,6 +103,8 @@ export interface AnalysisResult {
   spo2_min?: number | null;
   t90_min?: number | null;
   events: { start: number; end: number; prob: number }[];
+  // top night features behind the AHI estimate (TreeSHAP); effect > 0 raises it
+  explanation?: { feature: string; label: string; value: number | null; unit: string; effect: number }[];
   quality: { valid_fraction: number; warnings: string[] };
 }
 

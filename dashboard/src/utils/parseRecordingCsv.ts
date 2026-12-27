@@ -205,6 +205,13 @@ export function parseRecordingCsv(text: string, filename: string): ParsedCsvResu
   if (chosen.validCount === 0) {
     warnings.push('No valid SpO2 readings (50-100%) were found in this CSV.');
   }
+  if (sensorUsed !== 'generic') {
+    // Bench tests: the sensor's own (Maxim) SpO2 read 2.2% high and hid real drops (Dec 2026).
+    warnings.push(
+      "SpO2 shown is the sensor's own algorithm, not calibrated, so drops and ODI may be too low. " +
+        "Use 'Analyze device night (AI)' for calibrated SpO2 and the AI result.",
+    );
+  }
 
   const stem = filename.replace(/\.[^.]+$/, '') || 'uploaded_csv';
   const recording: SgrRecording = {

@@ -51,3 +51,13 @@ def test_calibration_saved(tmp_path):
     m = train_m1(recs, n_folds=3, verbose=False)
     m.save(tmp_path / "m1")
     assert load_model(str(tmp_path / "m1")).calib == m.calib
+
+
+def test_explanation_matches_model(tmp_path):
+    recs = [make_night(s, hours=5, seed=i) for i, s in enumerate(["normal", "mild", "moderate", "severe"] * 3)]
+    m = train_m1(recs, n_folds=3, verbose=False)
+    res = analyze(recs[3], m)
+    assert 1 <= len(res.explanation) <= 4
+    assert all(e.label and e.feature in m.night_cols for e in res.explanation)
+    effects = [abs(e.effect) for e in res.explanation]
+    assert effects == sorted(effects, reverse=True)
