@@ -5,6 +5,7 @@ import { Toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
 import { DEMO_EVENTS, MODEL_REFER_CUTOFF, RECORDING_DATES } from '../mock/mockData';
 import type { AnalysisResult, DetectedEvent, RiskLevel, ScreeningAction, SgrRecording } from '../types';
+import { downloadReportPdf } from '../utils/exportReport';
 
 function downsampleToPath(
   values: (number | null)[],
@@ -190,17 +191,49 @@ export function NightAnalysisPage() {
   const MAX_ROWS = 15;
 
   const handleExportPdf = () => {
-    addReport({
+    const studyDate =
+      RECORDING_DATES.find((d) => d.value === selectedDate)?.label.split(' (')[0] || patient.lastNight;
+    const avgSpo2Val = result?.spo2_mean ?? (sgrSpo2Stats ? sgrSpo2Stats.meanSpo2 : patient.avgSpo2);
+    const nadirSpo2Val = result?.spo2_min ?? (sgrSpo2Stats ? sgrSpo2Stats.nadirSpo2 : patient.nadirSpo2);
+    const meanHrVal = sgrSpo2Stats && sgrSpo2Stats.meanHr ? sgrSpo2Stats.meanHr : patient.meanHr;
+
+    const created = addReport({
       patientId: patient.id,
       patientName: patient.name,
-      studyDate: RECORDING_DATES.find((d) => d.value === selectedDate)?.label.split(' (')[0] || patient.lastNight,
+      studyDate,
       risk,
       ahi: ahi ?? 0,
-      avgSpo2: result?.spo2_mean ?? patient.avgSpo2,
+      avgSpo2: avgSpo2Val,
       format: 'PDF Summary',
       status: 'Ready',
     });
-    setToast(`Screening report exported for ${patient.name} (${patient.id}).`);
+    const filename = downloadReportPdf({
+      reportId: created.id,
+      patient,
+      studyDate,
+      risk,
+      action,
+      ahi,
+      ahiLow,
+      ahiHigh,
+      ahiRangeLevel: result?.ahi_range_level ?? null,
+      referCutoff: cutoff,
+      validHours,
+      avgSpo2: avgSpo2Val,
+      nadirSpo2: nadirSpo2Val,
+      odi3,
+      t90Min: result?.t90_min ?? null,
+      meanHr: meanHrVal,
+      eventsCount: timelineEvents.length,
+      events: timelineEvents,
+      modelVersion,
+      qualityWarnings: result?.quality.warnings,
+      validFraction: result?.quality.valid_fraction ?? null,
+      notes,
+      settings,
+      generatedAt: created.generatedAt,
+    });
+    setToast(`Downloaded ${filename} and added to Reports.`);
   };
 
   const sgrSpo2Stats = (() => {
