@@ -67,10 +67,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [patients, setPatients] = useState<Patient[]>(INITIAL_PATIENTS);
   const [alerts, setAlerts] = useState<ClinicalAlert[]>(INITIAL_ALERTS);
   const [reports, setReports] = useState<ClinicalReport[]>(INITIAL_REPORTS);
-  const [settings, setSettings] = useState<AppSettings>(INITIAL_SETTINGS);
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    try {
+      const saved = localStorage.getItem('sleepguard_dark_mode');
+      if (saved === 'true' || saved === 'false') {
+        return { ...INITIAL_SETTINGS, darkMode: saved === 'true' };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return INITIAL_SETTINGS;
+  });
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', settings.darkMode);
+    try {
+      localStorage.setItem('sleepguard_dark_mode', String(settings.darkMode));
+    } catch {
+      // ignore storage errors
+    }
   }, [settings.darkMode]);
 
   const signIn = (email: string) => {
