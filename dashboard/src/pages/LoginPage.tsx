@@ -4,7 +4,7 @@ import { SleepGuardLogo } from '../components/Logo';
 import { useApp } from '../context/AppContext';
 
 export function LoginPage() {
-  const { signIn, signInDemo, settings } = useApp();
+  const { signIn, signInDemo, settings, updateSettings } = useApp();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -53,9 +53,9 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 text-light-on-surface dark:text-dark-on-surface p-0 lg:p-4 gap-0 lg:gap-4">
       {/* Left Clinical Context Panel */}
-      <aside className="lg:col-span-5 bg-light-primary text-light-on-primary p-8 lg:p-12 flex flex-col justify-between gap-8">
+      <aside className="lg:col-span-5 sg-glass-sidebar lg:rounded-[28px] text-light-on-primary p-8 lg:p-12 flex flex-col justify-between gap-8">
         <div className="flex flex-col gap-8">
           <div className="flex items-center gap-3">
             <SleepGuardLogo size={24} boxClass="w-10 h-10" />
@@ -79,7 +79,7 @@ export function LoginPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4 pt-2">
-            <div className="rounded-md bg-light-primary-container p-4 flex items-start gap-3">
+            <div className="rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md p-4 flex items-start gap-3">
               <span className="material-symbols-outlined text-light-secondary-container shrink-0" aria-hidden="true">
                 ecg_heart
               </span>
@@ -90,7 +90,7 @@ export function LoginPage() {
                 </p>
               </div>
             </div>
-            <div className="rounded-md bg-light-primary-container p-4 flex items-start gap-3">
+            <div className="rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md p-4 flex items-start gap-3">
               <span className="material-symbols-outlined text-light-secondary-container shrink-0" aria-hidden="true">
                 verified_user
               </span>
@@ -113,9 +113,44 @@ export function LoginPage() {
       </aside>
 
       {/* Right Sign-In Form */}
-      <main className="lg:col-span-7 flex items-center justify-center p-6 sm:p-10 lg:p-16">
+      <main className="relative lg:col-span-7 flex items-center justify-center p-6 sm:p-10 lg:p-16">
+        <button
+          type="button"
+          onClick={() => updateSettings({ darkMode: !settings.darkMode })}
+          aria-label={settings.darkMode ? 'Switch to day mode' : 'Switch to night mode'}
+          title={settings.darkMode ? 'Switch to day mode' : 'Switch to night mode'}
+          aria-pressed={settings.darkMode}
+          className={`absolute top-5 right-5 w-14 h-8 rounded-full p-1 inline-flex items-center border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-secondary dark:focus-visible:ring-dark-primary ${
+            settings.darkMode
+              ? 'bg-dark-surface-container-highest border-dark-outline'
+              : 'bg-white/70 border-white/90 shadow-sm'
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-1.5 flex items-center justify-between text-[13px]"
+          >
+            <span className={`material-symbols-outlined ${settings.darkMode ? 'text-dark-on-surface-variant/60' : 'opacity-0'}`}>
+              light_mode
+            </span>
+            <span className={`material-symbols-outlined ${settings.darkMode ? 'opacity-0' : 'text-light-on-surface-variant/60'}`}>
+              dark_mode
+            </span>
+          </span>
+          <span
+            aria-hidden="true"
+            className={`relative z-10 w-6 h-6 rounded-full inline-flex items-center justify-center shadow-sm transition-transform duration-200 ${
+              settings.darkMode ? 'translate-x-6 bg-info text-white' : 'translate-x-0 bg-white text-warning'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[15px]">
+              {settings.darkMode ? 'dark_mode' : 'light_mode'}
+            </span>
+          </span>
+        </button>
+
         <div className="w-full max-w-md flex flex-col gap-6">
-          <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-lg p-8 shadow-sm flex flex-col gap-6">
+          <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-[24px] p-8 shadow-sm flex flex-col gap-6">
             <header className="flex flex-col gap-1.5">
               <h2 className="font-headline text-headline-lg">Clinician sign in</h2>
               <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
