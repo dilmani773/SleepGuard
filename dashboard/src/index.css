@@ -2,6 +2,37 @@
 @tailwind components;
 @tailwind utilities;
 
+html.dark {
+  color-scheme: dark;
+}
+
+/* Keep primary action buttons readable on the blue-and-black night surface */
+html.dark button.bg-light-primary:not(:disabled),
+html.dark a.bg-light-primary {
+  background-color: #1d4ed8;
+  color: #ffffff;
+}
+
+html.dark button.bg-light-primary:not(:disabled):hover,
+html.dark a.bg-light-primary:hover {
+  background-color: #2563eb;
+}
+
+html.dark button.bg-light-secondary:not(:disabled),
+html.dark a.bg-light-secondary {
+  background-color: #0284c7;
+  color: #ffffff;
+}
+
+html.dark button.bg-light-secondary:not(:disabled):hover,
+html.dark a.bg-light-secondary:hover {
+  background-color: #0369a1;
+}
+
+body {
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
 .material-symbols-outlined {
   display: inline-block;
   width: 1em;

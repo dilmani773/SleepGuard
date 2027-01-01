@@ -21,7 +21,7 @@ function getInitials(name: string) {
 }
 
 export function Layout() {
-  const { patients, alerts, unreadCount, settings, signOut } = useApp();
+  const { patients, alerts, unreadCount, settings, updateSettings, signOut } = useApp();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -79,7 +79,7 @@ export function Layout() {
 
       {/* Left Navigation Sidebar */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-40 w-64 h-screen bg-light-primary text-light-on-primary flex flex-col justify-between shrink-0 transition-transform duration-surface-enter ease-surface-enter ${
+        className={`fixed lg:sticky top-0 left-0 z-40 w-64 h-screen bg-light-primary dark:bg-dark-surface-container-lowest dark:border-r dark:border-dark-outline-variant text-light-on-primary flex flex-col justify-between shrink-0 transition-transform duration-surface-enter ease-surface-enter ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
@@ -122,8 +122,8 @@ export function Layout() {
                 className={({ isActive }) =>
                   `flex items-center justify-between gap-2 px-3 py-2.5 rounded font-label text-label-lg transition-colors duration-state-change ${
                     isActive
-                      ? 'bg-light-secondary text-light-on-secondary'
-                      : 'text-light-on-primary-container hover:bg-light-primary-container hover:text-light-on-primary'
+                      ? 'bg-light-secondary dark:bg-info text-light-on-secondary dark:text-white shadow-sm'
+                      : 'text-light-on-primary-container dark:text-dark-on-surface-variant hover:bg-light-primary-container dark:hover:bg-dark-primary-container hover:text-light-on-primary dark:hover:text-dark-on-primary-container'
                   }`
                 }
               >
@@ -225,7 +225,7 @@ export function Layout() {
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-secondary-container/60 text-light-on-secondary-container font-label text-label-sm">
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-secondary-container/60 dark:bg-dark-secondary-container/80 text-light-on-secondary-container dark:text-dark-on-secondary-container font-label text-label-sm">
               Demo Workspace
             </span>
 
@@ -294,7 +294,7 @@ export function Layout() {
               to="/settings"
               className="flex items-center gap-2.5 pl-2 pr-1 py-1 rounded hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors duration-state-change"
             >
-              <div className="w-8 h-8 rounded-full bg-light-primary text-light-on-primary font-label text-label-md flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-full bg-light-primary dark:bg-info text-light-on-primary dark:text-white font-label text-label-md flex items-center justify-center shrink-0">
                 {getInitials(settings.clinicianName)}
               </div>
               <div className="hidden md:flex flex-col text-left">
@@ -304,6 +304,44 @@ export function Layout() {
                 </span>
               </div>
             </Link>
+
+            {/* Day / Night Mode Toggle */}
+            <button
+              type="button"
+              onClick={() => updateSettings({ darkMode: !settings.darkMode })}
+              aria-label={settings.darkMode ? 'Switch to day mode' : 'Switch to night mode'}
+              title={settings.darkMode ? 'Switch to day mode' : 'Switch to night mode'}
+              aria-pressed={settings.darkMode}
+              className={`relative w-14 h-8 rounded-full p-1 inline-flex items-center shrink-0 border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-secondary dark:focus-visible:ring-dark-primary ${
+                settings.darkMode
+                  ? 'bg-dark-surface-container-highest border-dark-outline'
+                  : 'bg-light-surface-container border-light-outline-variant'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-1.5 flex items-center justify-between text-[13px]"
+              >
+                <span className={`material-symbols-outlined ${settings.darkMode ? 'text-dark-on-surface-variant/60' : 'opacity-0'}`}>
+                  light_mode
+                </span>
+                <span className={`material-symbols-outlined ${settings.darkMode ? 'opacity-0' : 'text-light-on-surface-variant/60'}`}>
+                  dark_mode
+                </span>
+              </span>
+              <span
+                aria-hidden="true"
+                className={`relative z-10 w-6 h-6 rounded-full inline-flex items-center justify-center shadow-sm transition-transform duration-200 ${
+                  settings.darkMode
+                    ? 'translate-x-6 bg-info text-white'
+                    : 'translate-x-0 bg-white text-warning'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">
+                  {settings.darkMode ? 'dark_mode' : 'light_mode'}
+                </span>
+              </span>
+            </button>
           </div>
         </header>
 
